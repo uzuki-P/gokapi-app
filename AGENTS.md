@@ -4,9 +4,10 @@ Guidance for AI agents (and humans) working in this repository.
 
 ## What this project is
 
-gokapi-android is a native Android client (Kotlin + Jetpack Compose, Material 3
-Expressive) for the private Gokapi service in `~/dotconfig/_home/docker/files`.
-`plan.md` holds the roadmap and the Gokapi API facts the app depends on.
+gokapi-android is a native Android client (**Files - Gokapi**, Kotlin + Jetpack
+Compose, Material 3 Expressive) and desktop client (**Files - Gokapi Desktop**)
+for the private Gokapi service in `~/dotconfig/_home/docker/files`. `plan.md`
+holds the roadmap and the Gokapi API facts the app depends on.
 
 The project shell, theme, components, and settings screen are copied from
 `~/projects/_sandbox/spendr-kt`. When a shared piece needs a fix, check
@@ -20,11 +21,12 @@ on desktop, drop it from the list and keep a desktop copy, as `Choices.kt`
 does for a material3 API rename. Desktop-only code lives under
 `desktop/src/main/kotlin/com/uzukip/gokapi/desktop/`.
 
-The desktop app keeps running in the system tray: closing the window hides it
-while the tray icon is showing, and Quit in the tray menu exits. The tray is a
-StatusNotifierItem over D-Bus on Linux (`platform/LinuxSniTray.kt`) and AWT
-`SystemTray` on Windows. A second launch shows the running app's window
-instead of starting another (`platform/SingleInstance.kt`).
+The desktop app can keep running in the system tray: closing the window hides it
+when a tray icon is showing and the close-to-tray setting is enabled, and Quit
+in the tray menu exits. The tray is a StatusNotifierItem over D-Bus on Linux
+(`platform/LinuxSniTray.kt`) and AWT `SystemTray` on Windows. A second launch
+shows the running app's window instead of starting another
+(`platform/SingleInstance.kt`).
 
 On Windows, the installed app adds Upload to Gokapi to Explorer's classic
 right-click menu for files (`platform/ExplorerMenu.kt`): a static verb under
@@ -42,9 +44,11 @@ baseline, and the app's own uploads are marked seen.
 
 From 840dp wide (`TwoPaneMinWidth`), tablets and desktop windows show the file
 list beside a details pane (`ui/components/FileDetails.kt`, shared by both
-apps). Settings switch to two columns at the same width. Narrower screens keep
-the phone layout. `AppFlowsTest.tabletTapShowsDetailsThenDownloads` forces
-a 1280x800dp tablet on any emulator.
+apps). Settings switch to two columns at the same width. Narrower Android
+screens keep the phone layout (tapping opens full-screen details), while narrow
+desktop windows download on click and offer to open the file.
+`AppFlowsTest.tabletTapShowsDetailsThenDownloads` forces a 1280x800dp tablet on
+any emulator.
 
 File thumbnails and previews come from the server's thumbnail service
 (`~/docker/files/thumbs`, design in `~/docker/files/docs/thumbnails.md`):
@@ -98,6 +102,8 @@ Use the justfile recipes:
   tests; must pass before finishing a change
 - `just build-apk` / `just build-apk-dev`: release APK into `_apk/`, uploaded
   through `~/docker/files/bin/share`
+- `just ci-apk` / `just ci-exe`: fetch the GitHub Actions release APK or Windows
+  EXE artifact for the pushed `HEAD`, save it in `_apk/`, and share it via Gokapi
 - `just dev-desktop`: run the desktop app from source
 - `just desktop-mock`: run the desktop app against a fake server with sample
   files and throwaway settings, for checking layouts
