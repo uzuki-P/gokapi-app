@@ -5,18 +5,29 @@ import com.uzukip.gokapi.data.server.ServerCredentials
 import com.uzukip.gokapi.data.server.UploadOptions
 import com.uzukip.gokapi.desktop.DesktopContainer
 import com.uzukip.gokapi.desktop.platform.DesktopShell
+import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.StringSelection
+import java.awt.datatransfer.Transferable
+import java.awt.datatransfer.UnsupportedFlavorException
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal data class FilesState(
     val files: List<GokapiFile> = emptyList(), val loading: Boolean = false, val needsSetup: Boolean = false,
@@ -54,6 +65,10 @@ internal class FilesModel(private val container: DesktopContainer, private val s
     private var refreshJob: Job? = null
     private val uploadJobs = mutableMapOf<String, Job>()
     private var uploadQueue: Job? = null
+    private val dragFetches = mutableMapOf<String, Deferred<File>>()
+
+    /** True while files are dragged out of the window, so its own drop target ignores them. */
+    var draggingOut = false
 
     val settings get() = container.settings.settings
 
@@ -94,8 +109,57 @@ internal class FilesModel(private val container: DesktopContainer, private val s
 
     /** Downloads [file] to the cache, or reuses the cached copy, and opens it in its default app. */
     fun open(file: GokapiFile) = single(file) { c ->
-        val cached = File(container.dirs.cacheDir, "files/${file.id}/${safeFilename(file.name)}")
+        val cached = cachedFile(file)
         DesktopShell.open(cached.takeIf { it.isFile && it.length() == file.sizeBytes } ?: fetch(c, file, cached))
+    }
+
+    private fun cachedFile(file: GokapiFile) = File(container.dirs.cacheDir, "files/${file.id}/${safeFilename(file.name)}")
+
+    /** A complete copy of [file] on this computer: in Downloads/Gokapi, or in the cache Open uses. */
+    private fun localCopy(file: GokapiFile): File? =
+        savedCopy(file) ?: cachedFile(file).takeIf { it.isFile && it.length() == file.sizeBytes }
+
+    /**
+     * What dragging [files] out of the window carries. Files on this computer go as files. The
+     * rest download into the cache as the drag starts, and a drop waits for them, unless they
+     * are encrypted or larger than [DragDownloadLimit] together: then the drag carries the links.
+     */
+    fun dragTransferable(files: List<GokapiFile>): Transferable {
+        val local = files.associateWith(::localCopy)
+        val missing = files.filter { local[it] == null }
+        if (missing.any(GokapiFile::encrypted) || missing.sumOf(GokapiFile::sizeBytes) > DragDownloadLimit) {
+            report(if (files.size == 1) "Dragging the link. Save the file first to drag the file itself." else "Dragging the links. Save the files first to drag the files themselves.")
+            return StringSelection(files.joinToString("\n") { it.link(state.value.server) })
+        }
+        return FileListTransferable(files.map { file -> local[file]?.let { CompletableDeferred(it) } ?: dragFetch(file) })
+    }
+
+    /** Ends a drag out of the window; a cancelled drag stops the downloads it started. */
+    fun dragEnded(dropped: Boolean) {
+        draggingOut = false
+        if (!dropped) dragFetches.values.forEach { it.cancel() }
+        dragFetches.clear()
+    }
+
+    /**
+     * Downloads [file] into the cache for a drag. It runs off the UI thread, because a drop waits
+     * for it there. The row shows its progress unless another download is running.
+     */
+    private fun dragFetch(file: GokapiFile): Deferred<File> {
+        dragFetches[file.id]?.takeIf { it.isActive }?.let { return it }
+        val result = CompletableDeferred<File>()
+        val tracked = transfer?.isActive != true
+        if (tracked) mutableState.update { it.copy(transferring = file.id, bytes = 0, total = file.sizeBytes) }
+        val job = scope.launch(Dispatchers.IO) {
+            try { result.complete(fetch(credentials(), file, cachedFile(file), tracked)) }
+            catch (e: CancellationException) { result.cancel(e); throw e }
+            catch (e: Exception) { result.completeExceptionally(e); report(e.message ?: "Couldn't download ${file.name}.") }
+            finally { if (tracked) mutableState.update { if (it.transferring == file.id) it.copy(transferring = null) else it } }
+        }
+        result.invokeOnCompletion { if (it != null) job.cancel() }
+        if (tracked) transfer = job
+        dragFetches[file.id] = result
+        return result
     }
 
     /** Downloads [file] into Downloads/Gokapi, unless a copy is already there. */
@@ -172,12 +236,12 @@ internal class FilesModel(private val container: DesktopContainer, private val s
         }
     }
 
-    private suspend fun fetch(c: ServerCredentials, file: GokapiFile, target: File): File {
+    private suspend fun fetch(c: ServerCredentials, file: GokapiFile, target: File, showProgress: Boolean = true): File {
         require(state.value.server.isBlank() || c.serverUrl == state.value.server) { "The server changed. Refresh the files before downloading." }
         var lastUpdate = 0L
         container.client.download(c, file, target) { bytes, total ->
             val now = System.currentTimeMillis()
-            if (now - lastUpdate >= 100 || bytes == total) {
+            if (showProgress && (now - lastUpdate >= 100 || bytes == total)) {
                 lastUpdate = now
                 mutableState.update { it.copy(bytes = bytes, total = total) }
             }
@@ -274,6 +338,30 @@ internal class FilesModel(private val container: DesktopContainer, private val s
     fun cancelUpload(id: String) {
         uploadJobs[id]?.cancel()
         mutableState.update { s -> s.copy(uploads = s.uploads.filterNot { it.id == id }) }
+    }
+}
+
+/** Largest total a drag downloads before the drop; larger drags carry the links. */
+private const val DragDownloadLimit = 32L * 1024 * 1024
+
+/** How long a drop waits for the files a drag is still downloading. */
+private const val DropWaitMillis = 60_000L
+
+/**
+ * Files for a drag out of the window, as the file list Explorer, file managers, and browsers
+ * accept (Linux gets it as text/uri-list). A drop asks for the data on the UI thread, which
+ * waits there for downloads still running.
+ */
+private class FileListTransferable(private val copies: List<Deferred<File>>) : Transferable {
+    override fun getTransferDataFlavors(): Array<DataFlavor> = arrayOf(DataFlavor.javaFileListFlavor)
+    override fun isDataFlavorSupported(flavor: DataFlavor) = flavor == DataFlavor.javaFileListFlavor
+    override fun getTransferData(flavor: DataFlavor): Any {
+        if (!isDataFlavorSupported(flavor)) throw UnsupportedFlavorException(flavor)
+        return try {
+            runBlocking { withTimeoutOrNull(DropWaitMillis) { copies.awaitAll() } }
+                ?: throw IOException("The download took too long. Save the file first, then drag it.")
+        } catch (e: IOException) { throw e }
+        catch (e: Exception) { throw IOException(e.message ?: "Couldn't download the file.", e) }
     }
 }
 

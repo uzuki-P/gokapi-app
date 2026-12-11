@@ -3,9 +3,14 @@ package com.uzukip.gokapi.ui.home
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
+import android.view.View
+import android.webkit.MimeTypeMap
+import androidx.compose.foundation.draganddrop.dragAndDropSource
+import androidx.compose.ui.draganddrop.DragAndDropTransferData
 import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.Settings
@@ -423,6 +428,11 @@ fun HomeScreen(container: AppContainer, incomingIntent: Intent?, consumeIntent: 
                 if (state.total > 0) (state.bytes.toFloat() / state.total).coerceIn(0f, 1f) else 0f
             } else null
             val update = file != null && newerAppVersion(file.name, BuildConfig.VERSION_NAME, BuildConfig.FLAVOR == "dev")
+            // The copy a drag of the preview hands to other apps; checked again after each download.
+            var localCopy by remember(file?.id) { mutableStateOf<Uri?>(null) }
+            LaunchedEffect(file?.id, state.server, state.transferring) {
+                localCopy = file?.let { runCatching { container.transfers.localCopy(state.server, it) }.getOrNull() }
+            }
             FileDetailsPane(
                 file = file,
                 primary = file?.let {
@@ -445,6 +455,10 @@ fun HomeScreen(container: AppContainer, incomingIntent: Intent?, consumeIntent: 
                 }.orEmpty(),
                 progress = progress,
                 badge = if (update) { { UpdateBadge() } } else null,
+                previewModifier = if (file == null) Modifier else Modifier.dragAndDropSource { _ ->
+                    vibrate()
+                    dragTransferData(file, localCopy, file.link(state.server)) { model.report(it) }
+                },
                 modifier = modifier,
             )
         }
@@ -621,6 +635,25 @@ fun HomeScreen(container: AppContainer, incomingIntent: Intent?, consumeIntent: 
         )
     }
     if (uploadUris.isNotEmpty()) UploadSheet(container, uploadUris, onDismiss = { uploadUris = emptyList() }, onQueued = { uploadUris = emptyList(); model.report("Upload queued") })
+}
+
+/**
+ * What dragging a file's preview into another app carries, in split screen, a freeform window, or
+ * on a tablet: the file itself when [localCopy] has it on the device, otherwise its link, with a
+ * hint through [report]. Receivers get read access to the file for the drop.
+ */
+private fun dragTransferData(file: GokapiFile, localCopy: Uri?, link: String, report: (String) -> Unit): DragAndDropTransferData {
+    if (localCopy == null) {
+        report("Dragging the link. Download the file first to drag the file itself.")
+        return DragAndDropTransferData(ClipData.newPlainText(file.name, link), flags = View.DRAG_FLAG_GLOBAL)
+    }
+    val type = file.contentType.takeUnless { it.isBlank() || it == "application/octet-stream" }
+        ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension)
+        ?: "application/octet-stream"
+    return DragAndDropTransferData(
+        ClipData(ClipDescription(file.name, arrayOf(type)), ClipData.Item(localCopy)),
+        flags = View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ,
+    )
 }
 
 /** Full-screen details on phones: a back button above the shared details pane. */

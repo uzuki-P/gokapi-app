@@ -24,6 +24,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.border
+import androidx.compose.foundation.draganddrop.dragAndDropSource
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
@@ -85,6 +86,9 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.DragAndDropTransferAction
+import androidx.compose.ui.draganddrop.DragAndDropTransferData
+import androidx.compose.ui.draganddrop.DragAndDropTransferable
 import androidx.compose.ui.draganddrop.awtTransferable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -225,7 +229,8 @@ internal fun FilesScreen(
     }
 
     Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
-        BoxWithConstraints(Modifier.fillMaxSize().dragAndDropTarget(shouldStartDragAndDrop = { true }, target = dropTarget)) {
+        // Files dragged out of the list are not uploads.
+        BoxWithConstraints(Modifier.fillMaxSize().dragAndDropTarget(shouldStartDragAndDrop = { !model.draggingOut }, target = dropTarget)) {
             // Wide windows show the list and a details pane side by side: a click shows the
             // file's details. Narrow windows download on a click.
             val wide = maxWidth >= TwoPaneMinWidth
@@ -329,7 +334,9 @@ internal fun FilesScreen(
                                 onSelect = { model.toggle(file) },
                                 onDelete = { deleteTarget = file },
                                 onCancel = model::cancelDownload,
-                                modifier = column.animateItem().padding(bottom = SegmentGap),
+                                // Dragging a ticked row takes every ticked file along.
+                                modifier = column.animateItem().padding(bottom = SegmentGap)
+                                    .dragOut(model) { if (state.selecting && file.id in state.checked) state.checkedFiles else listOf(file) },
                             )
                         }
                     }
@@ -356,6 +363,7 @@ internal fun FilesScreen(
                         )
                     }.orEmpty(),
                     progress = progress,
+                    previewModifier = focused?.let { file -> Modifier.dragOut(model) { listOf(file) } } ?: Modifier,
                     modifier = Modifier.align(Alignment.TopEnd).width(paneWidth).fillMaxHeight().padding(top = 24.dp, end = 24.dp, bottom = 24.dp),
                 )
             }
@@ -488,6 +496,22 @@ internal fun FilesScreen(
             onUpload = { options -> model.upload(pendingUploads, options); pendingUploads = emptyList() },
         )
     }
+}
+
+/**
+ * Lets the files from [files] be dragged out of the window into other apps and websites: as
+ * files when they are on this computer or small enough to download first, otherwise as links.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+private fun Modifier.dragOut(model: FilesModel, files: () -> List<GokapiFile>): Modifier = dragAndDropSource { _ ->
+    val dragged = files()
+    if (dragged.isEmpty()) return@dragAndDropSource null
+    model.draggingOut = true
+    DragAndDropTransferData(
+        transferable = DragAndDropTransferable(model.dragTransferable(dragged)),
+        supportedActions = listOf(DragAndDropTransferAction.Copy),
+        onTransferCompleted = { action -> model.dragEnded(dropped = action != null) },
+    )
 }
 
 @Composable

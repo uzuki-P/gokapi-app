@@ -75,6 +75,16 @@ then reveals it: selected in Explorer on Windows, through the FileManager1
 D-Bus service on Linux (opening the folder when that fails), and as the
 Downloads/Gokapi folder in the Files app on Android 10 and up.
 
+Files drag out of both apps into other apps and websites. On desktop, rows and
+the details preview are drag sources (`dragTransferable` in `FilesModel`): local
+copies go as a file list (text/uri-list on Linux, CF_HDROP on Windows), files
+not yet local download into the cache as the drag starts and the drop waits on
+the UI thread, so those downloads run on `Dispatchers.IO`. Over 32 MB in total,
+or encrypted, the drag carries links. `FilesModel.draggingOut` keeps the
+window's own upload drop target from taking them. On Android only the details
+preview drags (rows already use long-press for selection); it grants a
+FileProvider or MediaStore URI when the file is on the device, else the link.
+
 When the tailnet is unreachable, requests fall back to an optional relay: a
 Cloudflare Worker in `~/docker/files/relay/` that checks the device's
 `X-Relay-Id`/`X-Relay-Secret`, only allows the app's `/api/...` routes, and

@@ -55,6 +55,8 @@ fun FileDetailsPane(
     progress: Float?,
     modifier: Modifier = Modifier,
     badge: @Composable (() -> Unit)? = null,
+    /** Applied to the large preview, where each app attaches dragging the file out. */
+    previewModifier: Modifier = Modifier,
 ) {
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
@@ -79,7 +81,7 @@ fun FileDetailsPane(
                     )
                 }
             } else {
-                Details(shown, primary, actions, progress, badge)
+                Details(shown, primary, actions, progress, badge, previewModifier)
             }
         }
     }
@@ -92,6 +94,7 @@ private fun Details(
     actions: List<DetailAction>,
     progress: Float?,
     badge: @Composable (() -> Unit)?,
+    previewModifier: Modifier,
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -100,7 +103,7 @@ private fun Details(
         Surface(
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 10f),
+            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 10f).then(previewModifier),
         ) {
             BoxWithConstraints(contentAlignment = Alignment.Center) {
                 FileLargePreview(file, (maxHeight * 0.45f).coerceAtMost(120.dp))

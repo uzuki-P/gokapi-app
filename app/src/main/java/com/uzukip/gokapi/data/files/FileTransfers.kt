@@ -38,8 +38,7 @@ class FileTransfers(private val context: Context, private val client: GokapiClie
 
     suspend fun download(c: ServerCredentials, file: GokapiFile, progress: (Long, Long) -> Unit): File =
         withContext(Dispatchers.IO) { mutex.withLock {
-            val server = MessageDigest.getInstance("SHA-256").digest(c.serverUrl.toByteArray()).joinToString("") { "%02x".format(it) }
-            val target = File(root, "$server/${file.id}/${safeFilename(file.name)}")
+            val target = cacheTarget(c.serverUrl, file)
             if (target.exists() && target.length() == file.sizeBytes) {
                 target.setLastModified(System.currentTimeMillis())
                 return@withLock target
@@ -49,6 +48,24 @@ class FileTransfers(private val context: Context, private val client: GokapiClie
             if (Build.VERSION.SDK_INT < 29 || !copyFromDownloads(file, target)) client.download(c, file, target, progress)
             target
         } }
+
+    private fun cacheTarget(serverUrl: String, file: GokapiFile): File {
+        val server = MessageDigest.getInstance("SHA-256").digest(serverUrl.toByteArray()).joinToString("") { "%02x".format(it) }
+        return File(root, "$server/${file.id}/${safeFilename(file.name)}")
+    }
+
+    /**
+     * A complete copy of [file] already on the device, as a URI other apps can be granted: the
+     * cached download, or the copy this install saved in Downloads/Gokapi. Null when neither exists.
+     */
+    suspend fun localCopy(serverUrl: String, file: GokapiFile): Uri? = withContext(Dispatchers.IO) {
+        val cached = cacheTarget(serverUrl, file)
+        when {
+            cached.isFile && cached.length() == file.sizeBytes -> uri(cached)
+            Build.VERSION.SDK_INT >= 29 -> runCatching { savedCopy(file) }.getOrNull()
+            else -> null
+        }
+    }
 
     @RequiresApi(29)
     private fun copyFromDownloads(metadata: GokapiFile, target: File): Boolean {

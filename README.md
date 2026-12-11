@@ -36,6 +36,12 @@ UI components.
 - **Uploads**: Upload via the document picker or Android share sheet (continuing
   in WorkManager after you leave the screen), or on desktop via the file picker,
   drag-and-drop, and the Windows Explorer right-click menu.
+- **Drag files out**: On desktop, drag a file row (or the details preview) into
+  another app or a website's upload area. Ticked rows drag together. Files not
+  yet downloaded download as the drag starts (up to 32 MB in total); larger or
+  encrypted files drag their links. On Android, long-press and drag the details
+  preview into another app in split screen, a freeform window, or on a tablet:
+  it carries the file once it's on the device, otherwise its link.
 - **APK installs (Android)**: Download and install APKs directly from the app.
 
 ## Connect your device
