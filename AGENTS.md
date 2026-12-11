@@ -81,7 +81,12 @@ copies go as a file list (text/uri-list on Linux, CF_HDROP on Windows), files
 not yet local download into the cache as the drag starts and the drop waits on
 the UI thread, so those downloads run on `Dispatchers.IO`. Over 32 MB in total,
 or encrypted, the drag carries links. `FilesModel.draggingOut` keeps the
-window's own upload drop target from taking them. On Android only the details
+window's own upload drop target from taking them. Three Compose desktop traps
+here: pass `drawDragDecoration` (the default overload caches the row's drawing
+and freezes its ripple and selection), keep rows inside `WithDragSlop` (the
+stock mouse slop is 0.125 dp, so any click wobble starts a system drag), and
+let `platform/DragPress.kt` send the button release Swing's drag export
+swallows. On Android only the details
 preview drags (rows already use long-press for selection); it grants a
 FileProvider or MediaStore URI when the file is on the device, else the link.
 

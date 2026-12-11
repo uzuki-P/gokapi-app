@@ -11,6 +11,7 @@ import android.view.View
 import android.webkit.MimeTypeMap
 import androidx.compose.foundation.draganddrop.dragAndDropSource
 import androidx.compose.ui.draganddrop.DragAndDropTransferData
+import androidx.compose.ui.geometry.CornerRadius
 import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.Settings
@@ -433,6 +434,7 @@ fun HomeScreen(container: AppContainer, incomingIntent: Intent?, consumeIntent: 
             LaunchedEffect(file?.id, state.server, state.transferring) {
                 localCopy = file?.let { runCatching { container.transfers.localCopy(state.server, it) }.getOrNull() }
             }
+            val dragTint = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
             FileDetailsPane(
                 file = file,
                 primary = file?.let {
@@ -455,7 +457,11 @@ fun HomeScreen(container: AppContainer, incomingIntent: Intent?, consumeIntent: 
                 }.orEmpty(),
                 progress = progress,
                 badge = if (update) { { UpdateBadge() } } else null,
-                previewModifier = if (file == null) Modifier else Modifier.dragAndDropSource { _ ->
+                previewModifier = if (file == null) Modifier else Modifier.dragAndDropSource(
+                    // The overload without a decoration caches the preview's drawing for the drag
+                    // shadow, which can freeze the preview; a plain card under the finger is enough.
+                    drawDragDecoration = { drawRoundRect(dragTint, cornerRadius = CornerRadius(28.dp.toPx())) },
+                ) { _ ->
                     vibrate()
                     dragTransferData(file, localCopy, file.link(state.server)) { model.report(it) }
                 },

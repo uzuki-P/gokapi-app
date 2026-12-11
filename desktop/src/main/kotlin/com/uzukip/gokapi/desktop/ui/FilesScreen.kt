@@ -74,6 +74,9 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -98,6 +101,8 @@ import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -108,6 +113,7 @@ import androidx.compose.ui.unit.dp
 import com.uzukip.gokapi.data.server.GokapiFile
 import com.uzukip.gokapi.data.server.formatBytes
 import com.uzukip.gokapi.desktop.platform.DesktopShell
+import com.uzukip.gokapi.desktop.platform.DragPress
 import com.uzukip.gokapi.ui.components.BouncyButton
 import com.uzukip.gokapi.ui.components.BouncyIconButton
 import com.uzukip.gokapi.ui.components.BouncyTextButton
@@ -336,7 +342,7 @@ internal fun FilesScreen(
                                 onCancel = model::cancelDownload,
                                 // Dragging a ticked row takes every ticked file along.
                                 modifier = column.animateItem().padding(bottom = SegmentGap)
-                                    .dragOut(model) { if (state.selecting && file.id in state.checked) state.checkedFiles else listOf(file) },
+                                    .dragOut(model, MaterialTheme.colorScheme.primaryContainer) { if (state.selecting && file.id in state.checked) state.checkedFiles else listOf(file) },
                             )
                         }
                     }
@@ -351,21 +357,23 @@ internal fun FilesScreen(
                 val progress = if (focused != null && state.transferring == focused.id) {
                     if (state.total > 0) (state.bytes.toFloat() / state.total).coerceIn(0f, 1f) else 0f
                 } else null
-                FileDetailsPane(
-                    file = focused,
-                    primary = focused?.let { file -> DetailAction("download", "Download") { model.download(file) } },
-                    actions = focused?.let { file ->
-                        listOf(
-                            DetailAction("open-in-new", "Open") { model.open(file) },
-                            DetailAction("folder-open-outline", "Show in folder") { model.showInFolder(file) },
-                            DetailAction("link-variant", "Copy link") { model.copyLinks(listOf(file)) },
-                            DetailAction("trash-can-outline", "Delete file", destructive = true) { deleteTarget = file },
-                        )
-                    }.orEmpty(),
-                    progress = progress,
-                    previewModifier = focused?.let { file -> Modifier.dragOut(model) { listOf(file) } } ?: Modifier,
-                    modifier = Modifier.align(Alignment.TopEnd).width(paneWidth).fillMaxHeight().padding(top = 24.dp, end = 24.dp, bottom = 24.dp),
-                )
+                WithDragSlop {
+                    FileDetailsPane(
+                        file = focused,
+                        primary = focused?.let { file -> DetailAction("download", "Download") { model.download(file) } },
+                        actions = focused?.let { file ->
+                            listOf(
+                                DetailAction("open-in-new", "Open") { model.open(file) },
+                                DetailAction("folder-open-outline", "Show in folder") { model.showInFolder(file) },
+                                DetailAction("link-variant", "Copy link") { model.copyLinks(listOf(file)) },
+                                DetailAction("trash-can-outline", "Delete file", destructive = true) { deleteTarget = file },
+                            )
+                        }.orEmpty(),
+                        progress = progress,
+                        previewModifier = focused?.let { file -> Modifier.dragOut(model, MaterialTheme.colorScheme.primaryContainer) { listOf(file) } } ?: Modifier,
+                        modifier = Modifier.align(Alignment.TopEnd).width(paneWidth).fillMaxHeight().padding(top = 24.dp, end = 24.dp, bottom = 24.dp),
+                    )
+                }
             }
 
             AnimatedVisibility(
@@ -502,15 +510,50 @@ internal fun FilesScreen(
  * Lets the files from [files] be dragged out of the window into other apps and websites: as
  * files when they are on this computer or small enough to download first, otherwise as links.
  */
+/** How far the mouse moves with the button down before a file drags out of the window. */
+private val DragStartDistance = 12.dp
+
+/**
+ * Raises the mouse's drag slop to [DragStartDistance] for [content]. Compose scales touchSlop
+ * down to a mouse slop of 0.125 dp, so any wobble during a click would start a system drag, and
+ * the window then stops taking clicks until the drag ends.
+ */
+@Composable
+private fun WithDragSlop(content: @Composable () -> Unit) {
+    val base = LocalViewConfiguration.current
+    val density = LocalDensity.current
+    val configuration = remember(base, density) {
+        val slop = with(density) { DragStartDistance.toPx() } / MouseToTouchSlopRatio
+        object : ViewConfiguration by base { override val touchSlop = slop }
+    }
+    CompositionLocalProvider(LocalViewConfiguration provides configuration, content = content)
+}
+
+/**
+ * Compose's mouse slop as a share of touchSlop: DragGestureDetector's mouseToTouchSlopRatio,
+ * its 0.125 dp mouse slop over its 18 dp default touch slop.
+ */
+private const val MouseToTouchSlopRatio = 0.125f / 18f
+
 @OptIn(ExperimentalComposeUiApi::class)
-private fun Modifier.dragOut(model: FilesModel, files: () -> List<GokapiFile>): Modifier = dragAndDropSource { _ ->
+private fun Modifier.dragOut(model: FilesModel, tint: Color, files: () -> List<GokapiFile>): Modifier = dragAndDropSource(
+    // The overload without a decoration caches the row's drawing for the drag image, which froze
+    // the row's own ripple and selection changes; a plain card under the pointer is enough.
+    drawDragDecoration = {
+        drawRoundRect(tint.copy(alpha = 0.85f), cornerRadius = CornerRadius(24.dp.toPx()))
+    },
+) { _ ->
     val dragged = files()
     if (dragged.isEmpty()) return@dragAndDropSource null
     model.draggingOut = true
+    val press = DragPress.capture()
     DragAndDropTransferData(
         transferable = DragAndDropTransferable(model.dragTransferable(dragged)),
         supportedActions = listOf(DragAndDropTransferAction.Copy),
-        onTransferCompleted = { action -> model.dragEnded(dropped = action != null) },
+        onTransferCompleted = { action ->
+            model.dragEnded(dropped = action != null)
+            press?.release()
+        },
     )
 }
 
@@ -793,94 +836,97 @@ private fun FileRow(
     var pointerOffset by remember { mutableStateOf<DpOffset?>(null) }
     var rowHeight by remember { mutableStateOf(0) }
     val density = LocalDensity.current
-    Box(
-        modifier
-            .onPointerEvent(PointerEventType.Press) { event ->
-                if (enabled && event.buttons.isSecondaryPressed) {
-                    val position = event.changes.first().position
-                    with(density) { pointerOffset = DpOffset(position.x.toDp(), (position.y - rowHeight).toDp()) }
-                    menuOpen = true
+    // The drag out of the window starts on this row's modifier, inside the larger slop.
+    WithDragSlop {
+        Box(
+            modifier
+                .onPointerEvent(PointerEventType.Press) { event ->
+                    if (enabled && event.buttons.isSecondaryPressed) {
+                        val position = event.changes.first().position
+                        with(density) { pointerOffset = DpOffset(position.x.toDp(), (position.y - rowHeight).toDp()) }
+                        menuOpen = true
+                    }
                 }
-            }
-            .onSizeChanged { rowHeight = it.height },
-    ) {
-        MorphSurface(
-            onClick = onClick,
-            onLongClick = onLongClick,
-            corners = if (checked || focused) Corners(24.dp) else corners,
-            color = color,
-            // The file shown in the details pane.
-            border = if (focused) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-            contentColor = if (checked) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
-            enabled = enabled,
-            modifier = Modifier.fillMaxWidth().then(if (selecting) Modifier.semantics { selected = checked } else Modifier),
+                .onSizeChanged { rowHeight = it.height },
         ) {
-            Column {
-                Row(Modifier.padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            MorphSurface(
+                onClick = onClick,
+                onLongClick = onLongClick,
+                corners = if (checked || focused) Corners(24.dp) else corners,
+                color = color,
+                // The file shown in the details pane.
+                border = if (focused) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+                contentColor = if (checked) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth().then(if (selecting) Modifier.semantics { selected = checked } else Modifier),
+            ) {
+                Column {
+                    Row(Modifier.padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AnimatedVisibility(
+                            visible = selecting,
+                            enter = expandHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) + scaleIn(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                            exit = shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()) + scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                        ) {
+                            // The whole row toggles, so the checkbox only shows the state
+                            Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.padding(end = 14.dp))
+                        }
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            FileThumbnail(file, 48.dp)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(file.name, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text("${file.size} · ${file.age()}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    MciIcon(if (file.unlimitedTime) "infinity" else "timer-sand", 14.dp, MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        file.expiry() + if (file.unlimitedDownloads) "" else " · ${file.downloadsRemaining} downloads left",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            when {
+                                progress != null -> BouncyIconButton(onClick = onCancel) {
+                                    MciIcon("close", 22.dp, MaterialTheme.colorScheme.onSurfaceVariant, contentDescription = "Cancel download")
+                                }
+                                selecting -> Box(Modifier.size(width = 8.dp, height = 48.dp))
+                                else -> BouncyIconButton(onClick = { pointerOffset = null; menuOpen = true }, enabled = enabled) {
+                                    MciIcon("dots-vertical", 22.dp, MaterialTheme.colorScheme.onSurfaceVariant, contentDescription = "More actions for ${file.name}")
+                                }
+                            }
+                        }
+                    }
                     AnimatedVisibility(
-                        visible = selecting,
-                        enter = expandHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) + scaleIn(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
-                        exit = shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()) + scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                        visible = progress != null,
+                        enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                        exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
                     ) {
-                        // The whole row toggles, so the checkbox only shows the state
-                        Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.padding(end = 14.dp))
+                        LinearWavyProgressIndicator(
+                            progress = { progress ?: 0f },
+                            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                        )
                     }
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        FileThumbnail(file, 48.dp)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(file.name, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text("${file.size} · ${file.age()}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                MciIcon(if (file.unlimitedTime) "infinity" else "timer-sand", 14.dp, MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(
-                                    file.expiry() + if (file.unlimitedDownloads) "" else " · ${file.downloadsRemaining} downloads left",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        when {
-                            progress != null -> BouncyIconButton(onClick = onCancel) {
-                                MciIcon("close", 22.dp, MaterialTheme.colorScheme.onSurfaceVariant, contentDescription = "Cancel download")
-                            }
-                            selecting -> Box(Modifier.size(width = 8.dp, height = 48.dp))
-                            else -> BouncyIconButton(onClick = { pointerOffset = null; menuOpen = true }, enabled = enabled) {
-                                MciIcon("dots-vertical", 22.dp, MaterialTheme.colorScheme.onSurfaceVariant, contentDescription = "More actions for ${file.name}")
-                            }
-                        }
-                    }
-                }
-                AnimatedVisibility(
-                    visible = progress != null,
-                    enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
-                    exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
-                ) {
-                    LinearWavyProgressIndicator(
-                        progress = { progress ?: 0f },
-                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                    )
                 }
             }
-        }
-        // The overflow button opens the menu at the row's end; a right click opens it at the pointer.
-        Box(Modifier.align(if (pointerOffset == null) Alignment.BottomEnd else Alignment.BottomStart)) {
-            DropdownMenu(
-                expanded = menuOpen,
-                onDismissRequest = { menuOpen = false },
-                offset = pointerOffset ?: DpOffset(0.dp, (-12).dp),
-                shape = MaterialTheme.shapes.large,
-                // The default container matches the file rows; a raised tone, an outline, and a
-                // shadow keep the menu apart from the list behind it.
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                shadowElevation = 8.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            ) {
-                MenuEntry("open-in-new", "Open") { menuOpen = false; onOpen() }
-                MenuEntry("tray-arrow-down", "Save to Downloads") { menuOpen = false; onSave() }
-                MenuEntry("folder-open-outline", "Show in folder") { menuOpen = false; onShowInFolder() }
-                MenuEntry("link-variant", "Copy link") { menuOpen = false; onCopyLink() }
-                MenuEntry(if (checked) "checkbox-blank-off-outline" else "checkbox-marked-outline", if (checked) "Deselect" else "Select") { menuOpen = false; onSelect() }
-                MenuEntry("trash-can-outline", "Delete", destructive = true) { menuOpen = false; onDelete() }
+            // The overflow button opens the menu at the row's end; a right click opens it at the pointer.
+            Box(Modifier.align(if (pointerOffset == null) Alignment.BottomEnd else Alignment.BottomStart)) {
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                    offset = pointerOffset ?: DpOffset(0.dp, (-12).dp),
+                    shape = MaterialTheme.shapes.large,
+                    // The default container matches the file rows; a raised tone, an outline, and a
+                    // shadow keep the menu apart from the list behind it.
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    shadowElevation = 8.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    MenuEntry("open-in-new", "Open") { menuOpen = false; onOpen() }
+                    MenuEntry("tray-arrow-down", "Save to Downloads") { menuOpen = false; onSave() }
+                    MenuEntry("folder-open-outline", "Show in folder") { menuOpen = false; onShowInFolder() }
+                    MenuEntry("link-variant", "Copy link") { menuOpen = false; onCopyLink() }
+                    MenuEntry(if (checked) "checkbox-blank-off-outline" else "checkbox-marked-outline", if (checked) "Deselect" else "Select") { menuOpen = false; onSelect() }
+                    MenuEntry("trash-can-outline", "Delete", destructive = true) { menuOpen = false; onDelete() }
+                }
             }
         }
     }
