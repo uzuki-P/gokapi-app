@@ -82,10 +82,13 @@ Worker that checks a token for each device and forwards the app's API calls
 through a Cloudflare Tunnel. The tunnel has no public hostname. Each device also
 gets its own Gokapi key. See `~/docker/files/README.md` for the server setup.
 
-1. Pair the device on the files web UI's Devices page, or run
-   `just pair <device>` in `~/docker/files`. Either shows a pairing link (and a
-   QR code on the web UI, or in the terminal when `qrencode` is installed). The
-   link is a credential: do not share it.
+1. On Android 0.2.34 and newer, connect both devices to Tailscale and choose
+   **Pair new device** in the T3 Gokapi widget. Enter an unused device name
+   and choose **Create QR code**. The code is single-use and expires in two
+   minutes. Scan it in the app and confirm the device name and server.
+   For desktop or older clients, run `just pair <device>` in `~/docker/files`
+   in a private terminal. The CLI link and its QR code contain credentials.
+   Keep both private.
 2. In the app's **Settings -> Away from Tailscale**:
    - **Android**: Tap **Scan QR code** and point the camera at the code (camera
      permission is requested only then), paste the link into **Pairing link**
