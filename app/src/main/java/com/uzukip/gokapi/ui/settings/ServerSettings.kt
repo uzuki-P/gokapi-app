@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import com.uzukip.gokapi.BuildConfig
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -64,6 +66,7 @@ internal fun ServerSettings(container: AppContainer, pairingLink: String? = null
         if (pairingLink != null && !state.loading) { model.offerPairing(pairingLink); onPairingTaken() }
     }
     var showKey by remember { mutableStateOf(false) }
+    var invite by remember { mutableStateOf<WidgetInvite?>(null) }
     var scanning by remember { mutableStateOf(false) }
     val editable = !state.loading && !state.busy
     GroupLabel("Server")
@@ -129,9 +132,26 @@ internal fun ServerSettings(container: AppContainer, pairingLink: String? = null
                 onTurnOff = model::turnOffRelay,
                 onScan = { scanning = true },
             )
+            invite?.let { code ->
+                AlertDialog(
+                    onDismissRequest = { invite = null },
+                    title = { Text("Pair as ${code.name}?") },
+                    text = { Text("Connect to ${BuildConfig.FILES_HOST} over Tailscale and replace this phone’s server and relay credentials.") },
+                    confirmButton = {
+                        BouncyButton(onClick = { invite = null; model.redeem(code) }, enabled = editable) { Text("Pair") }
+                    },
+                    dismissButton = {
+                        BouncyTonalButton(onClick = { invite = null }) { Text("Cancel") }
+                    },
+                )
+            }
             if (scanning) {
                 PairingScanner(
-                    onScanned = { link -> scanning = false; model.offerPairing(link) },
+                    onScanned = { link ->
+                        scanning = false
+                        invite = WidgetInvite.parse(link)
+                        if (invite == null) model.offerPairing(link)
+                    },
                     onDismiss = { scanning = false },
                 )
             }

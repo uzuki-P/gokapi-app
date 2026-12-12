@@ -69,6 +69,25 @@ internal class ServerSettingsViewModel(
         }
     }
 
+    fun redeem(invite: WidgetInvite) {
+        if (state.value.busy || state.value.loading) return
+        mutableState.value = state.value.copy(busy = true, pending = null, message = "Pairing with T3…", isError = false)
+        viewModelScope.launch {
+            try {
+                val pair = invite.redeem()
+                mutableState.value = state.value.copy(pending = pair, busy = false)
+                confirmPairing()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                mutableState.value = state.value.copy(
+                    busy = false, isError = true,
+                    message = "Pairing failed. Check Tailscale and request a fresh code with an unused name.",
+                )
+            }
+        }
+    }
+
     fun cancelPairing() { mutableState.value = state.value.copy(pending = null) }
 
     fun confirmPairing() {

@@ -51,8 +51,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import zxingcpp.BarcodeReader
 
 /**
- * Full-screen camera that reads a pairing QR code, such as the one the Devices page of
- * the files web UI shows. Codes that aren't pairing links are ignored with a hint, so a
+ * Full-screen camera that reads a pairing QR code, from T3 or the server CLI. Codes that aren't pairing links are ignored with a hint, so a
  * stray QR in view doesn't end the scan. The link holds secrets: it is never logged and
  * only reaches [onScanned].
  */
@@ -76,7 +75,7 @@ internal fun PairingScanner(onScanned: (String) -> Unit, onDismiss: () -> Unit) 
                 when {
                     granted -> CameraFeed(
                         onScanned = onScanned,
-                        onNotPairing = { hint = "That QR code isn't a pairing link. Use the one from the Devices page." },
+                        onNotPairing = { hint = "That QR code isn't a pairing link. Use Pair new device in T3." },
                         onFailed = { hint = it },
                     )
                     denied -> Column(
@@ -149,7 +148,7 @@ private fun CameraFeed(onScanned: (String) -> Unit, onNotPairing: () -> Unit, on
                 val text = runCatching { reader.read(it) }.getOrNull()
                     ?.firstNotNullOfOrNull { result -> result.text?.takeIf(String::isNotBlank) }
                     ?: return@use
-                if (runCatching { parsePairingLink(text) }.isSuccess) {
+                if (WidgetInvite.parse(text) != null || runCatching { parsePairingLink(text) }.isSuccess) {
                     if (done.compareAndSet(false, true)) main.execute { scanned(text) }
                 } else if (text != lastRejected) {
                     lastRejected = text

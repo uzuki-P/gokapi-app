@@ -83,7 +83,7 @@ fun RemoteAccess(
             Text("Away from Tailscale", style = MaterialTheme.typography.titleSmall)
             Text(
                 relayUrl?.let { "Uses the relay at ${host(it)} when the tailnet is unreachable." }
-                    ?: "Off. Pair this device on the files web UI's Devices page or with the server's pair command.",
+                    ?: if (onScan != null) "Off. On Tailscale, choose Pair new device in the T3 Gokapi widget." else "Off. Use the server pairing command.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
