@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../data/models.dart';
 import '../data/pairing.dart';
 import '../state/app_controller.dart';
+import 'expressive.dart';
 import 'file_details.dart';
 import 'upload_sheet.dart';
 
@@ -28,6 +29,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final FocusNode _searchFocusNode = FocusNode();
   int _lastIncomingRev = 0;
   bool _uploadSheetOpen = false;
+  bool _selectionMode = false;
 
   @override
   void initState() {
@@ -83,9 +85,32 @@ class _HomeScreenState extends State<HomeScreen> {
     if (urls.isEmpty) return;
     await Clipboard.setData(ClipboardData(text: urls));
     widget.controller.clearMultiSelect();
+    setState(() => _selectionMode = false);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Links copied')),
+      );
+    }
+  }
+
+  Future<void> _saveSelectedFiles() async {
+    final ctrl = widget.controller;
+    final selected = ctrl.files
+        .where((f) => ctrl.multiSelectedIds.contains(f.id) && !f.encrypted)
+        .toList();
+    if (selected.isEmpty) return;
+    var ok = 0;
+    for (final f in selected) {
+      try {
+        await ctrl.downloadFile(f);
+        ok++;
+      } catch (_) {}
+    }
+    ctrl.clearMultiSelect();
+    setState(() => _selectionMode = false);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Saved $ok ${ok == 1 ? 'file' : 'files'} to Downloads/Gokapi')),
       );
     }
   }
@@ -116,6 +141,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (ok != true) return;
     try {
       await widget.controller.deleteFiles(ids);
+      setState(() => _selectionMode = false);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -161,7 +187,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: ListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.download, size: 18),
+            leading: const Icon(Icons.download_rounded, size: 18),
             title: Text(file.isApk ? 'Download APK' : 'Download'),
           ),
         ),
@@ -171,7 +197,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: const ListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.folder_open, size: 18),
+            leading: Icon(Icons.folder_open_outlined, size: 18),
             title: Text('Show in folder'),
           ),
         ),
@@ -180,7 +206,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: ListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.link, size: 18),
+            leading: Icon(Icons.link_rounded, size: 18),
             title: Text('Copy link'),
           ),
         ),
@@ -253,6 +279,7 @@ class _HomeScreenState extends State<HomeScreen> {
         }
       case 'select':
         ctrl.toggleMultiSelect(file.id);
+        setState(() => _selectionMode = ctrl.multiSelectedIds.isNotEmpty);
       case 'delete':
         await _deleteFilesWithConfirm({file.id}, file.name);
     }
@@ -293,8 +320,9 @@ class _HomeScreenState extends State<HomeScreen> {
           }
         },
         const SingleActivator(LogicalKeyboardKey.escape): () {
-          if (widget.controller.multiSelectedIds.isNotEmpty) {
+          if (widget.controller.multiSelectedIds.isNotEmpty || _selectionMode) {
             widget.controller.clearMultiSelect();
+            setState(() => _selectionMode = false);
           } else if (widget.controller.searchQuery.isNotEmpty) {
             _searchController.clear();
             widget.controller.setSearchQuery('');
@@ -311,176 +339,358 @@ class _HomeScreenState extends State<HomeScreen> {
             final counts = ctrl.categoryCounts;
             final filtered = ctrl.filteredFiles;
             final multi = ctrl.multiSelectedIds;
+            final inSelect = _selectionMode || multi.isNotEmpty;
             final selectedFile = ctrl.selectedFile;
 
-            final listPane = Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            final fileCountLabel =
+                '${ctrl.files.length} ${ctrl.files.length == 1 ? 'file' : 'files'}';
+            final subtitle = creds == null
+                ? 'Not connected'
+                : '$fileCountLabel · ${hostOf(creds.serverUrl)}';
+
+            final leftPane = Stack(
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                  child: TextField(
-                    controller: _searchController,
-                    focusNode: _searchFocusNode,
-                    onChanged: ctrl.setSearchQuery,
-                    decoration: InputDecoration(
-                      hintText: 'Search files (Ctrl+F)',
-                      prefixIcon: const Icon(Icons.search),
-                      suffixIcon: ctrl.searchQuery.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.close),
-                              onPressed: () {
-                                _searchController.clear();
-                                ctrl.setSearchQuery('');
-                              },
-                            )
-                          : null,
-                      filled: true,
-                      fillColor: cs.surfaceContainerHigh,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(28),
-                        borderSide: BorderSide.none,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Expressive top header (no stock AppBar)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 18, 16, 12),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Gokapi',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .headlineMedium
+                                      ?.copyWith(
+                                        color: cs.primary,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: -0.5,
+                                        height: 1.1,
+                                      ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  subtitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                        color: cs.onSurfaceVariant,
+                                        fontSize: 13,
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton.filledTonal(
+                            tooltip: 'Refresh (F5)',
+                            onPressed: creds == null
+                                ? null
+                                : () => ctrl.refreshFiles(),
+                            icon: const Icon(Icons.refresh_rounded, size: 20),
+                          ),
+                          const SizedBox(width: 8),
+                          IconButton.filledTonal(
+                            tooltip: 'Settings',
+                            onPressed: widget.onOpenSettings,
+                            icon: const Icon(Icons.settings_outlined, size: 20),
+                          ),
+                        ],
                       ),
-                      contentPadding: const EdgeInsets.symmetric(vertical: 12),
                     ),
-                  ),
-                ),
-                SizedBox(
-                  height: 44,
-                  child: ListView.separated(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    scrollDirection: Axis.horizontal,
-                    itemCount: FileCategory.values.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 8),
-                    itemBuilder: (context, index) {
-                      final cat = FileCategory.values[index];
-                      final selected = cat == ctrl.selectedCategory;
-                      final count = counts[cat] ?? 0;
-                      return FilterChip(
-                        selected: selected,
-                        onSelected: (_) => ctrl.setCategory(cat),
-                        label: Row(
-                          mainAxisSize: MainAxisSize.min,
+                    // Search pill
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: TextField(
+                        controller: _searchController,
+                        focusNode: _searchFocusNode,
+                        onChanged: ctrl.setSearchQuery,
+                        decoration: InputDecoration(
+                          hintText: 'Search files',
+                          prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                          suffixIcon: ctrl.searchQuery.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.close, size: 18),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    ctrl.setSearchQuery('');
+                                  },
+                                )
+                              : null,
+                          filled: true,
+                          fillColor: cs.surfaceContainerHigh,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(28),
+                            borderSide: BorderSide.none,
+                          ),
+                          contentPadding:
+                              const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                      ),
+                    ),
+                    // Wrapping color-coded category toggle chips
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: FileCategory.values.map((cat) {
+                          final selected = cat == ctrl.selectedCategory;
+                          final count = counts[cat] ?? 0;
+                          final accent = Color(cat.accentValue);
+                          final bg = selected
+                              ? cs.onSurfaceVariant
+                              : cs.secondaryContainer.withValues(alpha: 0.72);
+                          final fg = selected ? cs.surface : cs.onSurface;
+                          final iconColor = selected
+                              ? cs.surface
+                              : (cat == FileCategory.all ? cs.onSurface : accent);
+
+                          return Material(
+                            color: bg,
+                            borderRadius: BorderRadius.circular(
+                              selected ? 12 : 20,
+                            ),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(
+                                selected ? 12 : 20,
+                              ),
+                              onTap: () => ctrl.setCategory(cat),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 7,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      iconForCategory(cat),
+                                      size: 16,
+                                      color: iconColor,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      cat.label,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w500,
+                                        color: fg,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      '$count',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: fg.withValues(alpha: 0.7),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                    if (ctrl.loading)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 16),
+                        child: LinearProgressIndicator(minHeight: 2),
+                      ),
+                    // "Recent files" section header + count + multi-select toggle
+                    if (creds != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 4, 14, 6),
+                        child: Row(
                           children: [
-                            Text(cat.label),
-                            const SizedBox(width: 6),
                             Text(
-                              '$count',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: selected
-                                    ? cs.onSecondaryContainer
+                              'Recent files',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                            const Spacer(),
+                            Text(
+                              inSelect
+                                  ? '${multi.length} selected'
+                                  : '${filtered.length} ${filtered.length == 1 ? 'file' : 'files'}',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(color: cs.onSurfaceVariant),
+                            ),
+                            const SizedBox(width: 4),
+                            IconButton(
+                              tooltip:
+                                  inSelect ? 'Exit selection' : 'Select files',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () {
+                                if (inSelect) {
+                                  ctrl.clearMultiSelect();
+                                  setState(() => _selectionMode = false);
+                                } else {
+                                  setState(() => _selectionMode = true);
+                                }
+                              },
+                              icon: Icon(
+                                inSelect
+                                    ? Icons.close_rounded
+                                    : Icons.library_add_check_outlined,
+                                size: 20,
+                                color: inSelect
+                                    ? cs.primary
                                     : cs.onSurfaceVariant,
                               ),
                             ),
                           ],
                         ),
-                      );
-                    },
-                  ),
+                      ),
+                    Expanded(
+                      child: _buildBody(
+                        context: context,
+                        ctrl: ctrl,
+                        filtered: filtered,
+                        isWide: isWide,
+                        inSelect: inSelect,
+                      ),
+                    ),
+                  ],
                 ),
-                if (ctrl.loading) const LinearProgressIndicator(minHeight: 2),
-                Expanded(
-                  child: _buildBody(
-                    context: context,
-                    ctrl: ctrl,
-                    filtered: filtered,
-                    isWide: isWide,
-                  ),
+                // Floating bottom-right Upload FAB (or multi-select toolbar) inside the left pane
+                Positioned(
+                  right: 18,
+                  bottom: 18,
+                  child: inSelect && multi.isNotEmpty
+                      ? Material(
+                          elevation: 4,
+                          color: cs.primaryContainer,
+                          borderRadius: BorderRadius.circular(28),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  tooltip: 'Download selected',
+                                  onPressed: _saveSelectedFiles,
+                                  icon: Icon(
+                                    Icons.download_rounded,
+                                    color: cs.onPrimaryContainer,
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Copy links',
+                                  onPressed: _copySelectedLinks,
+                                  icon: Icon(
+                                    Icons.link_rounded,
+                                    color: cs.onPrimaryContainer,
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Delete selected',
+                                  onPressed: () => _deleteFilesWithConfirm(
+                                    Set<String>.of(multi),
+                                    '${multi.length} files',
+                                  ),
+                                  icon: Icon(
+                                    Icons.delete_outline_rounded,
+                                    color: cs.error,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                      : FloatingActionButton.extended(
+                          elevation: 3,
+                          backgroundColor: cs.primaryContainer,
+                          foregroundColor: cs.onPrimaryContainer,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          onPressed: creds == null
+                              ? widget.onOpenSettings
+                              : () => showUploadSheet(context, ctrl),
+                          icon: const Icon(Icons.upload_rounded),
+                          label: const Text(
+                            'Upload',
+                            style: TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ),
                 ),
               ],
             );
 
-            final detailsPane = Container(
-              decoration: BoxDecoration(
-                color: cs.surfaceContainerLowest,
-                border: Border(left: BorderSide(color: cs.outlineVariant)),
-              ),
-              child: selectedFile == null
-                  ? Center(
-                      child: Text(
-                        'Select a file to inspect details\nDrop files anywhere to upload',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: cs.onSurfaceVariant,
-                            ),
+            final detailsPane = Padding(
+              padding: const EdgeInsets.fromLTRB(4, 16, 16, 16),
+              child: Material(
+                color: cs.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(28),
+                clipBehavior: Clip.antiAlias,
+                child: selectedFile == null
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.description_outlined,
+                                size: 40,
+                                color: cs.onSurfaceVariant,
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                'No file selected',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w600),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Select a file to see its details and actions here.\nDrop files anywhere to upload.',
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(color: cs.onSurfaceVariant),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : FileDetailsPane(
+                        controller: ctrl,
+                        file: selectedFile,
                       ),
-                    )
-                  : FileDetailsPane(
-                      controller: ctrl,
-                      file: selectedFile,
-                    ),
+              ),
             );
 
             return Scaffold(
-              appBar: multi.isNotEmpty
-                  ? AppBar(
-                      leading: IconButton(
-                        icon: const Icon(Icons.close),
-                        onPressed: ctrl.clearMultiSelect,
-                      ),
-                      title: Text('${multi.length} selected'),
-                      actions: [
-                        IconButton(
-                          tooltip: 'Copy links',
-                          icon: const Icon(Icons.link),
-                          onPressed: _copySelectedLinks,
-                        ),
-                        IconButton(
-                          tooltip: 'Delete selected (Del)',
-                          icon: const Icon(Icons.delete_outline),
-                          onPressed: () => _deleteFilesWithConfirm(
-                            Set<String>.of(multi),
-                            '${multi.length} files',
-                          ),
-                        ),
-                      ],
-                    )
-                  : AppBar(
-                      title: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Gokapi'),
-                          Text(
-                            creds == null
-                                ? 'Not connected'
-                                : hostOf(creds.serverUrl),
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
-                                ?.copyWith(color: cs.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                      actions: [
-                        IconButton(
-                          tooltip: 'Refresh (F5)',
-                          onPressed:
-                              creds == null ? null : () => ctrl.refreshFiles(),
-                          icon: const Icon(Icons.refresh),
-                        ),
-                        IconButton(
-                          tooltip: 'Settings',
-                          onPressed: widget.onOpenSettings,
-                          icon: const Icon(Icons.settings_outlined),
-                        ),
-                        const SizedBox(width: 8),
-                      ],
-                    ),
               body: isWide
                   ? Row(
                       children: [
-                        Expanded(flex: 3, child: listPane),
-                        Expanded(flex: 2, child: detailsPane),
+                        Expanded(flex: 57, child: leftPane),
+                        Expanded(flex: 43, child: detailsPane),
                       ],
                     )
-                  : listPane,
-              floatingActionButton: FloatingActionButton.extended(
-                onPressed: creds == null
-                    ? widget.onOpenSettings
-                    : () => showUploadSheet(context, ctrl),
-                icon: const Icon(Icons.upload_file),
-                label: const Text('Upload'),
-              ),
+                  : leftPane,
             );
           },
         ),
@@ -493,6 +703,7 @@ class _HomeScreenState extends State<HomeScreen> {
     required AppController ctrl,
     required List<GokapiFile> filtered,
     required bool isWide,
+    required bool inSelect,
   }) {
     final cs = Theme.of(context).colorScheme;
     if (ctrl.credentials == null) {
@@ -502,6 +713,9 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Card(
             elevation: 0,
             color: cs.surfaceContainerLow,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+            ),
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Column(
@@ -556,7 +770,7 @@ class _HomeScreenState extends State<HomeScreen> {
         onRefresh: () => ctrl.refreshFiles(),
         child: ListView(
           children: [
-            const SizedBox(height: 120),
+            const SizedBox(height: 100),
             Center(
               child: Text(
                 ctrl.files.isEmpty
@@ -576,23 +790,29 @@ class _HomeScreenState extends State<HomeScreen> {
     return RefreshIndicator(
       onRefresh: () => ctrl.refreshFiles(),
       child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+        padding: const EdgeInsets.fromLTRB(16, 2, 16, 96),
         itemCount: filtered.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 6),
+        separatorBuilder: (_, __) => const SizedBox(height: kSegmentGap),
         itemBuilder: (context, index) {
           final file = filtered[index];
           unawaited(ctrl.loadPreview(file, PreviewSize.small));
           final preview = ctrl.previewOf(file.id, PreviewSize.small);
-          final isSelected = isWide && ctrl.selectedFileId == file.id;
+          final isFocused = isWide && ctrl.selectedFileId == file.id;
           final isMulti = ctrl.multiSelectedIds.contains(file.id);
+          final isHighlighted = isFocused || isMulti;
 
           return _FileRowCard(
             file: file,
             preview: preview,
-            selected: isSelected || isMulti,
+            borderRadius: segmentBorderRadius(
+              index,
+              filtered.length,
+              isolated: isHighlighted,
+            ),
+            highlighted: isHighlighted,
             multiChecked: isMulti,
             onTap: () {
-              if (ctrl.multiSelectedIds.isNotEmpty) {
+              if (inSelect) {
                 ctrl.toggleMultiSelect(file.id);
                 return;
               }
@@ -608,7 +828,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 );
               }
             },
-            onLongPress: () => ctrl.toggleMultiSelect(file.id),
+            onLongPress: () {
+              ctrl.toggleMultiSelect(file.id);
+              setState(() => _selectionMode = ctrl.multiSelectedIds.isNotEmpty);
+            },
             onSecondaryTap: (pos) => _showRowContextMenu(context, pos, file),
             onDragOut: () {
               final items = (isMulti && ctrl.multiSelectedIds.isNotEmpty)
@@ -629,7 +852,8 @@ class _FileRowCard extends StatefulWidget {
   const _FileRowCard({
     required this.file,
     required this.preview,
-    required this.selected,
+    required this.borderRadius,
+    required this.highlighted,
     required this.multiChecked,
     required this.onTap,
     required this.onLongPress,
@@ -639,7 +863,8 @@ class _FileRowCard extends StatefulWidget {
 
   final GokapiFile file;
   final FilePreview? preview;
-  final bool selected;
+  final BorderRadius borderRadius;
+  final bool highlighted;
   final bool multiChecked;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
@@ -657,7 +882,10 @@ class _FileRowCardState extends State<_FileRowCard> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final accent = Color(widget.file.category.accentValue);
+    final f = widget.file;
+    final expiryLine = f.unlimitedDownloads
+        ? f.expiry()
+        : '${f.expiry()} · ${f.downloadsLabel}';
 
     return GestureDetector(
       onSecondaryTapDown: (d) => widget.onSecondaryTap(d.globalPosition),
@@ -677,20 +905,27 @@ class _FileRowCardState extends State<_FileRowCard> {
         _dragTriggered = false;
       },
       child: Material(
-        color: widget.selected ? cs.secondaryContainer : cs.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(14),
+        color: widget.highlighted
+            ? cs.secondaryContainer.withValues(alpha: 0.72)
+            : cs.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: widget.borderRadius,
+          side: widget.highlighted
+              ? BorderSide(color: cs.primary, width: 1.5)
+              : BorderSide.none,
+        ),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: widget.borderRadius,
           onTap: widget.onTap,
           onLongPress: widget.onLongPress,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const EdgeInsets.fromLTRB(12, 11, 6, 11),
             child: Row(
               children: [
-                _ThumbBox(
-                  file: widget.file,
+                ExpressiveFileThumb(
+                  file: f,
                   preview: widget.preview,
-                  accent: accent,
                   checked: widget.multiChecked,
                 ),
                 const SizedBox(width: 12),
@@ -699,43 +934,74 @@ class _FileRowCardState extends State<_FileRowCard> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        widget.file.name,
+                        f.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                              fontWeight: FontWeight.w500,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14.5,
                             ),
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${widget.file.size}  •  ${widget.file.age()}  •  ${widget.file.expiry()}',
+                        '${f.size} · ${f.age()}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                               color: cs.onSurfaceVariant,
+                              fontSize: 12.5,
                             ),
+                      ),
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          Icon(
+                            f.unlimitedTime
+                                ? Icons.all_inclusive
+                                : Icons.hourglass_bottom_rounded,
+                            size: 13,
+                            color: cs.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              expiryLine,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: cs.onSurfaceVariant,
+                                    fontSize: 11.5,
+                                  ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
                 ),
-                if (widget.file.extensionLabel.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(8),
+                Builder(
+                  builder: (btnCtx) => IconButton(
+                    tooltip: 'More actions',
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(
+                      Icons.more_vert_rounded,
+                      size: 19,
+                      color: cs.onSurfaceVariant,
                     ),
-                    child: Text(
-                      widget.file.extensionLabel,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: accent,
-                            fontWeight: FontWeight.w600,
-                          ),
-                    ),
+                    onPressed: () {
+                      final box = btnCtx.findRenderObject() as RenderBox?;
+                      final pos = box != null
+                          ? box.localToGlobal(
+                              Offset(box.size.width, box.size.height),
+                            )
+                          : Offset.zero;
+                      widget.onSecondaryTap(pos);
+                    },
                   ),
-                ],
+                ),
               ],
             ),
           ),
@@ -743,59 +1009,4 @@ class _FileRowCardState extends State<_FileRowCard> {
       ),
     );
   }
-}
-
-class _ThumbBox extends StatelessWidget {
-  const _ThumbBox({
-    required this.file,
-    required this.preview,
-    required this.accent,
-    required this.checked,
-  });
-
-  final GokapiFile file;
-  final FilePreview? preview;
-  final Color accent;
-  final bool checked;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    if (checked) {
-      return Container(
-        width: 44,
-        height: 44,
-        decoration: BoxDecoration(
-          color: cs.primary,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Icon(Icons.check, color: cs.onPrimary),
-      );
-    }
-    if (preview != null &&
-        preview!.kind == PreviewKind.image &&
-        preview!.bytes != null) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(10),
-        child: Image.memory(
-          preview!.bytes!,
-          width: 44,
-          height: 44,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => _iconBox(cs),
-        ),
-      );
-    }
-    return _iconBox(cs);
-  }
-
-  Widget _iconBox(ColorScheme cs) => Container(
-        width: 44,
-        height: 44,
-        decoration: BoxDecoration(
-          color: cs.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Icon(iconForCategory(file.category), color: accent),
-      );
 }

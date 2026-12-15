@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../data/models.dart';
 import '../state/app_controller.dart';
+import 'expressive.dart';
 
 class FileDetailsPane extends StatelessWidget {
   const FileDetailsPane({
@@ -28,6 +29,59 @@ class FileDetailsPane extends StatelessWidget {
     final serverUrl = controller.credentials?.serverUrl ?? '';
     final isDesktop = Platform.isLinux || Platform.isWindows;
 
+    final facts = [
+      (Icons.scale_outlined, 'Size', file.size),
+      (Icons.sell_outlined, 'Type', file.contentType),
+      (Icons.calendar_today_outlined, 'Uploaded', file.age()),
+      (
+        file.unlimitedTime ? Icons.all_inclusive : Icons.hourglass_bottom,
+        'Expiry',
+        file.expiry(),
+      ),
+      (
+        Icons.download_outlined,
+        'Downloads',
+        file.unlimitedDownloads
+            ? 'Unlimited'
+            : '${file.downloadsRemaining} left',
+      ),
+    ];
+
+    final actions = <_ActionSpec>[
+      if (isDesktop && !file.encrypted)
+        _ActionSpec(
+          icon: Icons.open_in_new_rounded,
+          label: 'Open',
+          onTap: () => _handleDownload(context, openAfter: true),
+        ),
+      if (isDesktop && !file.encrypted)
+        _ActionSpec(
+          icon: Icons.folder_open_outlined,
+          label: 'Show in folder',
+          onTap: () => _handleDownload(context, revealInFolder: true),
+        ),
+      if (serverUrl.isNotEmpty)
+        _ActionSpec(
+          icon: Icons.link_rounded,
+          label: 'Copy link',
+          onTap: () async {
+            final url = file.link(serverUrl, imageHotlink: file.isImage);
+            await Clipboard.setData(ClipboardData(text: url));
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Link copied')),
+              );
+            }
+          },
+        ),
+      _ActionSpec(
+        icon: Icons.delete_outline_rounded,
+        label: 'Delete',
+        destructive: true,
+        onTap: () => _confirmDelete(context),
+      ),
+    ];
+
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
@@ -35,96 +89,141 @@ class FileDetailsPane extends StatelessWidget {
           onDragOut: () => unawaited(controller.startDragOut([file])),
           child: _PreviewBox(file: file, preview: preview),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 20),
         Text(
           file.name,
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            Chip(label: Text(file.category.label)),
-            if (file.extensionLabel.isNotEmpty)
-              Chip(label: Text(file.extensionLabel)),
-            Chip(label: Text(file.size)),
-            if (file.encrypted)
-              Chip(
-                avatar: Icon(Icons.lock_outline, size: 16, color: cs.error),
-                label: const Text('Encrypted'),
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                fontSize: 21,
               ),
-          ],
         ),
-        const SizedBox(height: 16),
+        if (file.encrypted) ...[
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Chip(
+              avatar: Icon(Icons.lock_outline, size: 16, color: cs.error),
+              label: const Text('Encrypted'),
+            ),
+          ),
+        ],
+        const SizedBox(height: 18),
         if (download != null) ...[
-          LinearProgressIndicator(value: download.fraction),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              value: download.fraction,
+              minHeight: 6,
+            ),
+          ),
           const SizedBox(height: 6),
           Text(
             'Downloading ${formatBytes(download.doneBytes)} / ${formatBytes(download.totalBytes)}',
-            style: Theme.of(context).textTheme.bodySmall,
+            style: Theme.of(context)
+                .textTheme
+                .bodySmall
+                ?.copyWith(color: cs.onSurfaceVariant),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
         ],
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            FilledButton.icon(
-              onPressed: download != null || file.encrypted
-                  ? null
-                  : () => _handleDownload(context, openAfter: false),
-              icon: Icon(file.isApk ? Icons.install_mobile : Icons.download),
-              label: Text(file.isApk ? 'Download APK' : 'Download'),
-            ),
-            if (isDesktop)
-              FilledButton.tonalIcon(
-                onPressed: download != null || file.encrypted
-                    ? null
-                    : () => _handleDownload(context, revealInFolder: true),
-                icon: const Icon(Icons.folder_open),
-                label: const Text('Show in folder'),
+        SizedBox(
+          height: 48,
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(28),
               ),
-            OutlinedButton.icon(
-              onPressed: serverUrl.isEmpty
-                  ? null
-                  : () async {
-                      final url = file.link(serverUrl, imageHotlink: file.isImage);
-                      await Clipboard.setData(ClipboardData(text: url));
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Link copied')),
-                        );
-                      }
-                    },
-              icon: const Icon(Icons.link),
-              label: const Text('Copy link'),
+              textStyle: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-            TextButton.icon(
-              style: TextButton.styleFrom(foregroundColor: cs.error),
-              onPressed: () => _confirmDelete(context),
-              icon: const Icon(Icons.delete_outline),
-              label: const Text('Delete'),
+            onPressed: download != null || file.encrypted
+                ? null
+                : () => _handleDownload(context),
+            icon: Icon(
+              file.isApk ? Icons.install_mobile : Icons.download_rounded,
+              size: 20,
             ),
-          ],
+            label: Text(file.isApk ? 'Download APK' : 'Download'),
+          ),
         ),
         const SizedBox(height: 20),
-        Card(
-          elevation: 0,
-          color: cs.surfaceContainerLow,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                _MetaRow(label: 'Uploaded', value: file.age()),
-                _MetaRow(label: 'Expiry', value: file.expiry()),
-                _MetaRow(label: 'Downloads', value: file.downloadsLabel),
-                _MetaRow(label: 'Content type', value: file.contentType),
-                _MetaRow(label: 'ID', value: file.id),
-              ],
+        // Segmented metadata list
+        for (var i = 0; i < facts.length; i++) ...[
+          if (i > 0) const SizedBox(height: kSegmentGap),
+          Material(
+            color: cs.surfaceContainer,
+            borderRadius: segmentBorderRadius(i, facts.length),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                children: [
+                  Icon(facts[i].$1, size: 18, color: cs.onSurfaceVariant),
+                  const SizedBox(width: 12),
+                  SizedBox(
+                    width: 82,
+                    child: Text(
+                      facts[i].$2,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: cs.onSurfaceVariant,
+                            fontSize: 13,
+                          ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      facts[i].$3,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w500,
+                          ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
+        ],
+        const SizedBox(height: 16),
+        // Segmented actions list
+        for (var i = 0; i < actions.length; i++) ...[
+          if (i > 0) const SizedBox(height: kSegmentGap),
+          Material(
+            color: cs.surfaceContainer,
+            borderRadius: segmentBorderRadius(i, actions.length),
+            child: InkWell(
+              borderRadius: segmentBorderRadius(i, actions.length),
+              onTap: actions[i].onTap,
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                child: Row(
+                  children: [
+                    Icon(
+                      actions[i].icon,
+                      size: 19,
+                      color: actions[i].destructive ? cs.error : cs.onSurface,
+                    ),
+                    const SizedBox(width: 14),
+                    Text(
+                      actions[i].label,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w500,
+                            color: actions[i].destructive
+                                ? cs.error
+                                : cs.onSurface,
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -196,6 +295,20 @@ class FileDetailsPane extends StatelessWidget {
   }
 }
 
+class _ActionSpec {
+  const _ActionSpec({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.destructive = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool destructive;
+}
+
 class _DraggablePreview extends StatefulWidget {
   const _DraggablePreview({required this.onDragOut, required this.child});
 
@@ -242,34 +355,40 @@ class _PreviewBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    return AspectRatio(
+      aspectRatio: 16 / 10,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: Container(
+          color: cs.surfaceContainerHigh,
+          child: _inner(context),
+        ),
+      ),
+    );
+  }
+
+  Widget _inner(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     if (preview != null &&
         preview!.kind == PreviewKind.image &&
         preview!.bytes != null) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          constraints: const BoxConstraints(maxHeight: 280),
-          color: cs.surfaceContainerHigh,
-          child: Image.memory(
-            preview!.bytes!,
-            fit: BoxFit.contain,
-            errorBuilder: (_, __, ___) => _FallbackIcon(file: file),
-          ),
-        ),
+      return Image.memory(
+        preview!.bytes!,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => _FallbackIcon(file: file),
       );
     }
     if (preview != null && preview!.kind == PreviewKind.text) {
-      return Container(
-        constraints: const BoxConstraints(maxHeight: 240),
+      return Padding(
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: cs.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(16),
-        ),
         child: SingleChildScrollView(
           child: Text(
             preview!.text,
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+            style: TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 12,
+              color: cs.onSurface,
+            ),
           ),
         ),
       );
@@ -284,76 +403,22 @@ class _FallbackIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final accent = Color(file.category.accentValue);
-    return Container(
-      height: 140,
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Center(
+    return Center(
+      child: Container(
+        width: 80,
+        height: 80,
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(24),
+        ),
         child: Icon(
           iconForCategory(file.category),
-          size: 48,
+          size: 40,
           color: accent,
         ),
       ),
     );
-  }
-}
-
-class _MetaRow extends StatelessWidget {
-  const _MetaRow({required this.label, required this.value});
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 110,
-            child: Text(
-              label,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: cs.onSurfaceVariant,
-                  ),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: Theme.of(context).textTheme.bodyMedium,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-IconData iconForCategory(FileCategory category) {
-  switch (category) {
-    case FileCategory.apk:
-      return Icons.android;
-    case FileCategory.windows:
-      return Icons.desktop_windows_outlined;
-    case FileCategory.linux:
-      return Icons.terminal;
-    case FileCategory.images:
-      return Icons.image_outlined;
-    case FileCategory.media:
-      return Icons.movie_outlined;
-    case FileCategory.archives:
-      return Icons.folder_zip_outlined;
-    case FileCategory.documents:
-    case FileCategory.all:
-      return Icons.insert_drive_file_outlined;
   }
 }
 

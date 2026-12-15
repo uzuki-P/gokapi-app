@@ -470,65 +470,89 @@ class _SettingsScreenState extends State<SettingsScreen> {
             : null;
 
         return Scaffold(
-          appBar: AppBar(
-            leading: IconButton(
-              onPressed: widget.onBack,
-              icon: const Icon(Icons.arrow_back),
-            ),
-            title: const Text('Settings'),
-          ),
-          body: isWide
-              ? SingleChildScrollView(
-                  padding: const EdgeInsets.all(20),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          children: [
-                            serverCard,
-                            if (isDesktop) ...[
-                              const SizedBox(height: 16),
-                              notifyCard,
-                            ],
-                            if (explorerCard != null) ...[
-                              const SizedBox(height: 16),
-                              explorerCard,
-                            ],
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          children: [
-                            appearanceCard,
-                            const SizedBox(height: 16),
-                            defaultsCard,
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              : ListView(
-                  padding: const EdgeInsets.all(16),
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Row(
                   children: [
-                    serverCard,
-                    const SizedBox(height: 16),
-                    appearanceCard,
-                    const SizedBox(height: 16),
-                    defaultsCard,
-                    if (isDesktop) ...[
-                      const SizedBox(height: 16),
-                      notifyCard,
-                    ],
-                    if (explorerCard != null) ...[
-                      const SizedBox(height: 16),
-                      explorerCard,
-                    ],
+                    IconButton.filledTonal(
+                      tooltip: 'Back',
+                      onPressed: widget.onBack,
+                      icon: const Icon(Icons.arrow_back_rounded, size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      'Settings',
+                      style: Theme.of(context)
+                          .textTheme
+                          .headlineMedium
+                          ?.copyWith(
+                            color: cs.primary,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.5,
+                          ),
+                    ),
                   ],
                 ),
+              ),
+              Expanded(
+                child: isWide
+                    ? SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                children: [
+                                  serverCard,
+                                  if (isDesktop) ...[
+                                    const SizedBox(height: 16),
+                                    notifyCard,
+                                  ],
+                                  if (explorerCard != null) ...[
+                                    const SizedBox(height: 16),
+                                    explorerCard,
+                                  ],
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                children: [
+                                  appearanceCard,
+                                  const SizedBox(height: 16),
+                                  defaultsCard,
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : ListView(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                        children: [
+                          serverCard,
+                          const SizedBox(height: 16),
+                          appearanceCard,
+                          const SizedBox(height: 16),
+                          defaultsCard,
+                          if (isDesktop) ...[
+                            const SizedBox(height: 16),
+                            notifyCard,
+                          ],
+                          if (explorerCard != null) ...[
+                            const SizedBox(height: 16),
+                            explorerCard,
+                          ],
+                        ],
+                      ),
+              ),
+            ],
+          ),
         );
       },
     );
