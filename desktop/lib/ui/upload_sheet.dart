@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../data/models.dart';
 import '../data/pairing.dart';
 import '../state/app_controller.dart';
+import 'expressive.dart';
 
 Future<void> showUploadSheet(
   BuildContext context,
@@ -17,6 +18,7 @@ Future<void> showUploadSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    constraints: const BoxConstraints(maxWidth: 540),
     builder: (ctx) => _UploadSheet(
       controller: controller,
       initialFiles: initialFiles,
@@ -63,7 +65,7 @@ class _UploadSheetState extends State<_UploadSheet> {
     if (res == null) return;
     setState(() {
       for (final f in res.files) {
-        if (f.path != null) {
+        if (f.path != null && !_picked.any((e) => e.path == f.path)) {
           _picked.add(File(f.path!));
         }
       }
@@ -133,7 +135,7 @@ class _UploadSheetState extends State<_UploadSheet> {
       builder: (context, _) {
         final progress = widget.controller.activeUpload;
         return Padding(
-          padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + bottomInset),
+          padding: EdgeInsets.fromLTRB(22, 4, 22, 22 + bottomInset),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -141,12 +143,15 @@ class _UploadSheetState extends State<_UploadSheet> {
               children: [
                 Text(
                   'Upload files',
-                  style: Theme.of(context).textTheme.titleLarge,
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                        color: cs.primary,
+                        fontWeight: FontWeight.w800,
+                      ),
                 ),
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
+                const SizedBox(height: 14),
+                FilledButton.tonalIcon(
                   onPressed: _uploading ? null : _pickFiles,
-                  icon: const Icon(Icons.add),
+                  icon: const Icon(Icons.add_rounded),
                   label: Text(
                     _picked.isEmpty
                         ? 'Choose files'
@@ -154,86 +159,133 @@ class _UploadSheetState extends State<_UploadSheet> {
                   ),
                 ),
                 if (_picked.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  ..._picked.asMap().entries.map(
-                        (entry) => ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.insert_drive_file_outlined),
-                          title: Text(
-                            entry.value.uri.pathSegments.last,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          trailing: _uploading
-                              ? null
-                              : IconButton(
-                                  icon: const Icon(Icons.close, size: 18),
-                                  onPressed: () =>
-                                      setState(() => _picked.removeAt(entry.key)),
+                  const SizedBox(height: 12),
+                  for (var i = 0; i < _picked.length; i++) ...[
+                    if (i > 0) const SizedBox(height: kSegmentGap),
+                    Material(
+                      color: cs.surfaceContainerHigh,
+                      borderRadius: segmentBorderRadius(i, _picked.length),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.insert_drive_file_outlined,
+                              size: 18,
+                              color: cs.primary,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                _picked[i].uri.pathSegments.last,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w500,
                                 ),
+                              ),
+                            ),
+                            if (!_uploading)
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                icon: const Icon(Icons.close_rounded, size: 18),
+                                onPressed: () =>
+                                    setState(() => _picked.removeAt(i)),
+                              ),
+                          ],
                         ),
                       ),
+                    ),
+                  ],
                 ],
-                const SizedBox(height: 12),
-                Text('Expiry', style: Theme.of(context).textTheme.titleSmall),
-                const SizedBox(height: 8),
-                SegmentedButton<int>(
-                  segments: const [
-                    ButtonSegment(value: 1, label: Text('1d')),
-                    ButtonSegment(value: 7, label: Text('7d')),
-                    ButtonSegment(value: 30, label: Text('30d')),
-                    ButtonSegment(value: 0, label: Text('Never')),
-                  ],
-                  selected: {_expiryDays},
-                  onSelectionChanged: _uploading
-                      ? null
-                      : (s) => setState(() => _expiryDays = s.first),
+                const SizedBox(height: 16),
+                Text(
+                  'Expiry',
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: cs.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
                 ),
-                const SizedBox(height: 12),
-                Text('Allowed downloads',
-                    style: Theme.of(context).textTheme.titleSmall),
                 const SizedBox(height: 8),
-                SegmentedButton<int>(
-                  segments: const [
-                    ButtonSegment(value: 0, label: Text('Unlimited')),
-                    ButtonSegment(value: 1, label: Text('1')),
-                    ButtonSegment(value: 5, label: Text('5')),
-                    ButtonSegment(value: 10, label: Text('10')),
+                ConnectedChoiceRow<int>(
+                  options: const [
+                    ChoiceOption(value: 1, label: '1d'),
+                    ChoiceOption(value: 7, label: '7d'),
+                    ChoiceOption(value: 30, label: '30d'),
+                    ChoiceOption(value: 0, label: 'Never'),
                   ],
-                  selected: {_downloads},
-                  onSelectionChanged: _uploading
-                      ? null
-                      : (s) => setState(() => _downloads = s.first),
+                  selected: _expiryDays,
+                  onSelect: _uploading
+                      ? (_) {}
+                      : (d) => setState(() => _expiryDays = d),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
+                Text(
+                  'Allowed downloads',
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: cs.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
+                const SizedBox(height: 8),
+                ConnectedChoiceRow<int>(
+                  options: const [
+                    ChoiceOption(value: 0, label: 'Unlimited'),
+                    ChoiceOption(value: 1, label: '1'),
+                    ChoiceOption(value: 5, label: '5'),
+                    ChoiceOption(value: 10, label: '10'),
+                  ],
+                  selected: _downloads,
+                  onSelect: _uploading
+                      ? (_) {}
+                      : (d) => setState(() => _downloads = d),
+                ),
+                const SizedBox(height: 14),
                 TextField(
                   controller: _passwordController,
                   enabled: !_uploading,
                   obscureText: true,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Optional download password',
-                    border: OutlineInputBorder(),
+                    filled: true,
+                    fillColor: cs.surfaceContainerHigh,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide.none,
+                    ),
                   ),
                 ),
                 if (progress != null) ...[
                   const SizedBox(height: 16),
-                  LinearProgressIndicator(value: progress.fraction),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: LinearProgressIndicator(
+                      value: progress.fraction,
+                      minHeight: 6,
+                    ),
+                  ),
                   const SizedBox(height: 6),
                   Text(
                     'Uploading ${progress.label} (${formatBytes(progress.doneBytes)} / ${formatBytes(progress.totalBytes)})',
-                    style: Theme.of(context).textTheme.bodySmall,
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodySmall
+                        ?.copyWith(color: cs.onSurfaceVariant),
                   ),
                 ],
                 if (_error != null) ...[
                   const SizedBox(height: 12),
                   Text(_error!, style: TextStyle(color: cs.error)),
                 ],
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed:
-                      (_uploading || _picked.isEmpty) ? null : _startUpload,
-                  icon: const Icon(Icons.upload),
-                  label: Text(_uploading ? 'Uploading...' : 'Upload'),
+                const SizedBox(height: 18),
+                SizedBox(
+                  height: 48,
+                  child: FilledButton.icon(
+                    onPressed:
+                        (_uploading || _picked.isEmpty) ? null : _startUpload,
+                    icon: const Icon(Icons.upload_rounded),
+                    label: Text(_uploading ? 'Uploading...' : 'Upload'),
+                  ),
                 ),
               ],
             ),
