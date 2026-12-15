@@ -391,18 +391,26 @@ class _HomeScreenState extends State<HomeScreen> {
                               ],
                             ),
                           ),
-                          IconButton.filledTonal(
-                            tooltip: 'Refresh (F5)',
-                            onPressed: creds == null
-                                ? null
-                                : () => ctrl.refreshFiles(),
-                            icon: const Icon(Icons.refresh_rounded, size: 20),
+                          ExpressiveHoverScale(
+                            hoverScale: 0.94,
+                            pressScale: 0.88,
+                            child: IconButton.filledTonal(
+                              tooltip: 'Refresh (F5)',
+                              onPressed: creds == null
+                                  ? null
+                                  : () => ctrl.refreshFiles(),
+                              icon: const Icon(Icons.refresh_rounded, size: 20),
+                            ),
                           ),
                           const SizedBox(width: 8),
-                          IconButton.filledTonal(
-                            tooltip: 'Settings',
-                            onPressed: widget.onOpenSettings,
-                            icon: const Icon(Icons.settings_outlined, size: 20),
+                          ExpressiveHoverScale(
+                            hoverScale: 0.94,
+                            pressScale: 0.88,
+                            child: IconButton.filledTonal(
+                              tooltip: 'Settings',
+                              onPressed: widget.onOpenSettings,
+                              icon: const Icon(Icons.settings_outlined, size: 20),
+                            ),
                           ),
                         ],
                       ),
@@ -489,47 +497,52 @@ class _HomeScreenState extends State<HomeScreen> {
                                   ? cs.onSecondaryContainer
                                   : liftedAccent);
 
-                          return Material(
-                            color: bg,
-                            borderRadius: BorderRadius.circular(
-                              selected ? 12 : 20,
-                            ),
-                            child: InkWell(
+                          return ExpressiveHoverScale(
+                            hoverScale: 0.96,
+                            pressScale: 0.92,
+                            child: Material(
+                              color: bg,
                               borderRadius: BorderRadius.circular(
                                 selected ? 12 : 20,
                               ),
-                              onTap: () => ctrl.setCategory(cat),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 7,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(
+                                  selected ? 12 : 20,
                                 ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      iconForCategory(cat),
-                                      size: 16,
-                                      color: iconColor,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      cat.label,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w500,
-                                        color: fg,
+                                onTap: () => ctrl.setCategory(cat),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 7,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        iconForCategory(cat),
+                                        size: 16,
+                                        color: iconColor,
                                       ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      '$count',
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        color: fg.withValues(alpha: 0.72),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        cat.label,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w500,
+                                          color: fg,
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        '$count',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w500,
+                                          color: fg.withValues(alpha: 0.88),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -650,20 +663,24 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           ),
                         )
-                      : FloatingActionButton.extended(
-                          elevation: 3,
-                          backgroundColor: cs.primaryContainer,
-                          foregroundColor: cs.onPrimaryContainer,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                          onPressed: creds == null
-                              ? widget.onOpenSettings
-                              : () => showUploadSheet(context, ctrl),
-                          icon: const Icon(Icons.upload_rounded),
-                          label: const Text(
-                            'Upload',
-                            style: TextStyle(fontWeight: FontWeight.w600),
+                      : ExpressiveHoverScale(
+                          hoverScale: 0.96,
+                          pressScale: 0.92,
+                          child: FloatingActionButton.extended(
+                            elevation: 3,
+                            backgroundColor: cs.primaryContainer,
+                            foregroundColor: cs.onPrimaryContainer,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                            onPressed: creds == null
+                                ? widget.onOpenSettings
+                                : () => showUploadSheet(context, ctrl),
+                            icon: const Icon(Icons.upload_rounded),
+                            label: const Text(
+                              'Upload',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
                           ),
                         ),
                 ),
@@ -924,6 +941,12 @@ class _FileRowCardState extends State<_FileRowCard> {
         ? f.expiry()
         : '${f.expiry()} · ${f.downloadsLabel}';
 
+    final subtitleColor = widget.highlighted
+        ? cs.onSecondaryContainer.withValues(alpha: 0.9)
+        : cs.onSurfaceVariant;
+    final titleColor =
+        widget.highlighted ? cs.onSecondaryContainer : cs.onSurface;
+
     return GestureDetector(
       onSecondaryTapDown: (d) => widget.onSecondaryTap(d.globalPosition),
       onPanStart: (d) {
@@ -977,6 +1000,7 @@ class _FileRowCardState extends State<_FileRowCard> {
                         style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                               fontWeight: FontWeight.w600,
                               fontSize: 14.5,
+                              color: titleColor,
                             ),
                       ),
                       const SizedBox(height: 2),
@@ -985,7 +1009,7 @@ class _FileRowCardState extends State<_FileRowCard> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: cs.onSurfaceVariant,
+                              color: subtitleColor,
                               fontSize: 12.5,
                             ),
                       ),
@@ -997,7 +1021,7 @@ class _FileRowCardState extends State<_FileRowCard> {
                                 ? Icons.all_inclusive
                                 : Icons.hourglass_bottom_rounded,
                             size: 13,
-                            color: cs.onSurfaceVariant,
+                            color: subtitleColor,
                           ),
                           const SizedBox(width: 4),
                           Expanded(
@@ -1009,7 +1033,7 @@ class _FileRowCardState extends State<_FileRowCard> {
                                   .textTheme
                                   .bodySmall
                                   ?.copyWith(
-                                    color: cs.onSurfaceVariant,
+                                    color: subtitleColor,
                                     fontSize: 11.5,
                                   ),
                             ),

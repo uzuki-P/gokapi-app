@@ -257,13 +257,7 @@ class _UploadSheetState extends State<_UploadSheet> {
                 ),
                 if (progress != null) ...[
                   const SizedBox(height: 16),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: LinearProgressIndicator(
-                      value: progress.fraction,
-                      minHeight: 6,
-                    ),
-                  ),
+                  WavyLinearProgressIndicator(value: progress.fraction),
                   const SizedBox(height: 6),
                   Text(
                     'Uploading ${progress.label} (${formatBytes(progress.doneBytes)} / ${formatBytes(progress.totalBytes)})',

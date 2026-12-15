@@ -96,7 +96,7 @@ class FileDetailsPane extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                 fontWeight: FontWeight.w700,
-                fontSize: 21,
+                fontSize: 19,
               ),
         ),
         if (file.encrypted) ...[
@@ -111,13 +111,7 @@ class FileDetailsPane extends StatelessWidget {
         ],
         const SizedBox(height: 18),
         if (download != null) ...[
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: LinearProgressIndicator(
-              value: download.fraction,
-              minHeight: 6,
-            ),
-          ),
+          WavyLinearProgressIndicator(value: download.fraction),
           const SizedBox(height: 6),
           Text(
             'Downloading ${formatBytes(download.doneBytes)} / ${formatBytes(download.totalBytes)}',
@@ -128,26 +122,30 @@ class FileDetailsPane extends StatelessWidget {
           ),
           const SizedBox(height: 14),
         ],
-        SizedBox(
-          height: 48,
-          child: FilledButton.icon(
-            style: FilledButton.styleFrom(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(28),
+        ExpressiveHoverScale(
+          hoverScale: 0.98,
+          pressScale: 0.95,
+          child: SizedBox(
+            height: 48,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(28),
+                ),
+                textStyle: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-              textStyle: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
+              onPressed: download != null || file.encrypted
+                  ? null
+                  : () => _handleDownload(context),
+              icon: Icon(
+                file.isApk ? Icons.install_mobile : Icons.download_rounded,
+                size: 20,
               ),
+              label: Text(file.isApk ? 'Download APK' : 'Download'),
             ),
-            onPressed: download != null || file.encrypted
-                ? null
-                : () => _handleDownload(context),
-            icon: Icon(
-              file.isApk ? Icons.install_mobile : Icons.download_rounded,
-              size: 20,
-            ),
-            label: Text(file.isApk ? 'Download APK' : 'Download'),
           ),
         ),
         const SizedBox(height: 20),

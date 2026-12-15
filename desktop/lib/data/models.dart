@@ -2,13 +2,13 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 enum FileCategory {
-  all('All', 0xFF00838F),
+  all('All', 0xFF006874),
   apk('APK', 0xFF2E7D32),
   windows('Windows', 0xFF1565C0),
-  linux('Linux', 0xFFEF6C00),
-  images('Images', 0xFFAD1457),
-  media('Media', 0xFF6A1B9A),
-  archives('Archives', 0xFF4E342E),
+  linux('Linux', 0xFFB54D00),
+  images('Images', 0xFF8E24AA),
+  media('Media', 0xFFAD1457),
+  archives('Archives', 0xFF6D4C00),
   documents('Documents', 0xFF37474F);
 
   const FileCategory(this.label, this.accentValue);
