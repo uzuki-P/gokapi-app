@@ -12,6 +12,9 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <string>
+#include <vector>
+
 #include "flutter/generated_plugin_registrant.h"
 
 enum TrayMode {
@@ -27,9 +30,13 @@ struct _MyApplication {
   char* exe_path;
   TrayMode tray_mode;
   GtkWindow* window;
+  FlView* view;
+  FlMethodChannel* desktop_channel;
   AppIndicator* indicator;
   gboolean holding;
   GPid child_pid;
+  char** drag_out_uris;
+  char* drag_out_text;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -77,8 +84,10 @@ static void close_to_tray(MyApplication* self) {
     return;
   }
   if (self->tray_mode == TRAY_MODE_DESTROY) {
+    g_clear_object(&self->desktop_channel);
     gtk_widget_destroy(GTK_WIDGET(self->window));
     self->window = nullptr;
+    self->view = nullptr;
     malloc_trim(0);
   } else {
     gtk_widget_hide(GTK_WIDGET(self->window));
@@ -104,20 +113,124 @@ static void toggle_window(MyApplication* self) {
     }
     return;
   }
-  if (self->window != nullptr && gtk_widget_get_visible(GTK_WIDGET(self->window))) {
+  if (self->window != nullptr &&
+      gtk_widget_get_visible(GTK_WIDGET(self->window))) {
     close_to_tray(self);
   } else {
     show_from_tray(self);
   }
 }
 
-static gboolean on_window_delete(GtkWidget* widget, GdkEvent* event, gpointer user_data) {
+static gboolean on_window_delete(GtkWidget* widget, GdkEvent* event,
+                                 gpointer user_data) {
   MyApplication* self = MY_APPLICATION(user_data);
   if (self->tray_mode == TRAY_MODE_WINDOW_ONLY) {
     return FALSE;
   }
   close_to_tray(self);
   return TRUE;
+}
+
+static void on_drag_data_received(GtkWidget* widget, GdkDragContext* context,
+                                  gint x, gint y, GtkSelectionData* data,
+                                  guint info, guint time, gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  gboolean success = FALSE;
+  gchar** uris = gtk_selection_data_get_uris(data);
+  if (uris != nullptr && self->desktop_channel != nullptr) {
+    g_autoptr(FlValue) list = fl_value_new_list();
+    for (int i = 0; uris[i] != nullptr; i++) {
+      gchar* filename = g_filename_from_uri(uris[i], nullptr, nullptr);
+      if (filename != nullptr) {
+        fl_value_append_take(list, fl_value_new_string(filename));
+        g_free(filename);
+      }
+    }
+    if (fl_value_get_length(list) > 0) {
+      fl_method_channel_invoke_method(self->desktop_channel, "onFilesDropped",
+                                      list, nullptr, nullptr, nullptr);
+      success = TRUE;
+    }
+    g_strfreev(uris);
+  }
+  gtk_drag_finish(context, success, FALSE, time);
+}
+
+static void on_drag_data_get(GtkWidget* widget, GdkDragContext* context,
+                             GtkSelectionData* data, guint info, guint time,
+                             gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  if (info == 1 && self->drag_out_uris != nullptr) {
+    gtk_selection_data_set_uris(data, self->drag_out_uris);
+  } else if (self->drag_out_text != nullptr) {
+    gtk_selection_data_set_text(data, self->drag_out_text, -1);
+  }
+}
+
+static void desktop_method_call_cb(FlMethodChannel* channel,
+                                   FlMethodCall* method_call,
+                                   gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  const gchar* method = fl_method_call_get_name(method_call);
+  if (strcmp(method, "showWindow") == 0) {
+    show_from_tray(self);
+    fl_method_call_respond_success(method_call, nullptr, nullptr);
+    return;
+  }
+  if (strcmp(method, "startDragOut") == 0) {
+    FlValue* args = fl_method_call_get_args(method_call);
+    g_clear_pointer(&self->drag_out_uris, g_strfreev);
+    g_clear_pointer(&self->drag_out_text, g_free);
+
+    std::vector<gchar*> uri_vec;
+    if (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP) {
+      FlValue* paths_val = fl_value_lookup_string(args, "paths");
+      if (paths_val != nullptr &&
+          fl_value_get_type(paths_val) == FL_VALUE_TYPE_LIST) {
+        size_t len = fl_value_get_length(paths_val);
+        for (size_t i = 0; i < len; i++) {
+          FlValue* item = fl_value_get_list_value(paths_val, i);
+          if (fl_value_get_type(item) == FL_VALUE_TYPE_STRING) {
+            const gchar* path = fl_value_get_string(item);
+            gchar* uri = g_filename_to_uri(path, nullptr, nullptr);
+            if (uri != nullptr) {
+              uri_vec.push_back(uri);
+            }
+          }
+        }
+      }
+      FlValue* text_val = fl_value_lookup_string(args, "text");
+      if (text_val != nullptr &&
+          fl_value_get_type(text_val) == FL_VALUE_TYPE_STRING) {
+        self->drag_out_text = g_strdup(fl_value_get_string(text_val));
+      }
+    }
+
+    if (!uri_vec.empty()) {
+      self->drag_out_uris = g_new0(gchar*, uri_vec.size() + 1);
+      for (size_t i = 0; i < uri_vec.size(); i++) {
+        self->drag_out_uris[i] = uri_vec[i];
+      }
+    }
+
+    if (self->view != nullptr &&
+        (self->drag_out_uris != nullptr || self->drag_out_text != nullptr)) {
+      GtkTargetList* targets = gtk_target_list_new(nullptr, 0);
+      if (self->drag_out_uris != nullptr) {
+        gtk_target_list_add_uri_targets(targets, 1);
+      }
+      if (self->drag_out_text != nullptr) {
+        gtk_target_list_add_text_targets(targets, 2);
+      }
+      gtk_drag_begin_with_coordinates(GTK_WIDGET(self->view), targets,
+                                      GDK_ACTION_COPY, 1, nullptr, -1, -1);
+      gtk_target_list_unref(targets);
+    }
+
+    fl_method_call_respond_success(method_call, nullptr, nullptr);
+    return;
+  }
+  fl_method_call_respond_not_implemented(method_call, nullptr);
 }
 
 static void on_tray_toggle(GtkMenuItem* item, gpointer user_data) {
@@ -152,10 +265,10 @@ static void setup_tray(MyApplication* self) {
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
   self->indicator = app_indicator_new(
-      "gokapi-flutter-tray", "folder-remote",
+      "gokapi-desktop-tray", "folder-remote",
       APP_INDICATOR_CATEGORY_APPLICATION_STATUS);
   app_indicator_set_status(self->indicator, APP_INDICATOR_STATUS_ACTIVE);
-  app_indicator_set_title(self->indicator, "Gokapi Flutter");
+  app_indicator_set_title(self->indicator, "Files - Gokapi");
 
   GtkWidget* menu = gtk_menu_new();
   GtkWidget* toggle_item = gtk_menu_item_new_with_label("Show / Hide Gokapi");
@@ -195,30 +308,49 @@ static void ensure_window_created(MyApplication* self) {
   if (use_header_bar) {
     GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
     gtk_widget_show(GTK_WIDGET(header_bar));
-    gtk_header_bar_set_title(header_bar, "Gokapi (Flutter)");
+    gtk_header_bar_set_title(header_bar, "Files - Gokapi");
     gtk_header_bar_set_show_close_button(header_bar, TRUE);
     gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
   } else {
-    gtk_window_set_title(window, "Gokapi (Flutter)");
+    gtk_window_set_title(window, "Files - Gokapi");
   }
 
   gtk_window_set_default_size(window, 1100, 720);
   g_signal_connect(window, "delete-event", G_CALLBACK(on_window_delete), self);
+
+  static GtkTargetEntry drop_targets[] = {
+      {const_cast<gchar*>("text/uri-list"), 0, 0},
+  };
+  gtk_drag_dest_set(GTK_WIDGET(window), GTK_DEST_DEFAULT_ALL, drop_targets, 1,
+                    GDK_ACTION_COPY);
+  g_signal_connect(window, "drag-data-received",
+                   G_CALLBACK(on_drag_data_received), self);
+
   gtk_widget_show(GTK_WIDGET(window));
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
-  fl_dart_project_set_dart_entrypoint_arguments(project, self->dart_entrypoint_arguments);
+  fl_dart_project_set_dart_entrypoint_arguments(project,
+                                                self->dart_entrypoint_arguments);
 
   FlView* view = fl_view_new(project);
+  self->view = view;
+  g_signal_connect(view, "drag-data-get", G_CALLBACK(on_drag_data_get), self);
   gtk_widget_show(GTK_WIDGET(view));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
 
+  FlEngine* engine = fl_view_get_engine(view);
+  FlBinaryMessenger* messenger = fl_engine_get_binary_messenger(engine);
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  self->desktop_channel = fl_method_channel_new(
+      messenger, "gokapi/desktop", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(
+      self->desktop_channel, desktop_method_call_cb, self, nullptr);
+
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
 
-// Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
   setup_tray(self);
@@ -229,8 +361,9 @@ static void my_application_activate(GApplication* application) {
   ensure_window_created(self);
 }
 
-// Implements GApplication::local_command_line.
-static gboolean my_application_local_command_line(GApplication* application, gchar*** arguments, int* exit_status) {
+static gboolean my_application_local_command_line(GApplication* application,
+                                                  gchar*** arguments,
+                                                  int* exit_status) {
   MyApplication* self = MY_APPLICATION(application);
   if (*arguments != nullptr && (*arguments)[0] != nullptr) {
     self->exe_path = g_strdup((*arguments)[0]);
@@ -251,14 +384,13 @@ static gboolean my_application_local_command_line(GApplication* application, gch
 
   g_autoptr(GError) error = nullptr;
   if (!g_application_register(application, nullptr, &error)) {
-     g_warning("Failed to register: %s", error->message);
-     *exit_status = 1;
-     return TRUE;
+    g_warning("Failed to register: %s", error->message);
+    *exit_status = 1;
+    return TRUE;
   }
 
   g_application_activate(application);
   *exit_status = 0;
-
   return TRUE;
 }
 
@@ -278,13 +410,17 @@ static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   g_clear_pointer(&self->exe_path, g_free);
+  g_clear_pointer(&self->drag_out_uris, g_strfreev);
+  g_clear_pointer(&self->drag_out_text, g_free);
+  g_clear_object(&self->desktop_channel);
   g_clear_object(&self->indicator);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 
 static void my_application_class_init(MyApplicationClass* klass) {
   G_APPLICATION_CLASS(klass)->activate = my_application_activate;
-  G_APPLICATION_CLASS(klass)->local_command_line = my_application_local_command_line;
+  G_APPLICATION_CLASS(klass)->local_command_line =
+      my_application_local_command_line;
   G_APPLICATION_CLASS(klass)->startup = my_application_startup;
   G_APPLICATION_CLASS(klass)->shutdown = my_application_shutdown;
   G_OBJECT_CLASS(klass)->dispose = my_application_dispose;
@@ -293,16 +429,19 @@ static void my_application_class_init(MyApplicationClass* klass) {
 static void my_application_init(MyApplication* self) {
   self->tray_mode = TRAY_MODE_HIDE;
   self->window = nullptr;
+  self->view = nullptr;
+  self->desktop_channel = nullptr;
   self->indicator = nullptr;
   self->holding = FALSE;
   self->child_pid = 0;
+  self->drag_out_uris = nullptr;
+  self->drag_out_text = nullptr;
 }
 
 MyApplication* my_application_new() {
   g_set_prgname(APPLICATION_ID);
 
   return MY_APPLICATION(g_object_new(my_application_get_type(),
-                                     "application-id", APPLICATION_ID,
-                                     "flags", G_APPLICATION_NON_UNIQUE,
-                                     nullptr));
+                                     "application-id", APPLICATION_ID, "flags",
+                                     G_APPLICATION_NON_UNIQUE, nullptr));
 }

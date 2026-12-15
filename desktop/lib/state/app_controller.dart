@@ -4,12 +4,15 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../data/desktop_bridge.dart';
+import '../data/explorer_menu.dart';
 import '../data/gokapi_client.dart';
 import '../data/models.dart';
 import '../data/notifier.dart';
 import '../data/pairing.dart';
 import '../data/preview_store.dart';
 import '../data/settings_store.dart';
+import '../data/single_instance.dart';
 
 class TransferProgress {
   const TransferProgress({
@@ -37,10 +40,17 @@ class AppController extends ChangeNotifier {
   late PreviewStore _previews;
   late DesktopNotifier _notifier;
   Directory? _downloadsDir;
+  Directory? _cacheDir;
+  SingleInstanceServer? _singleInstance;
 
   bool initialized = false;
   AppSettings settings = const AppSettings();
   ServerCredentials? credentials;
+  bool explorerMenuEnabled = false;
+  bool draggingOut = false;
+
+  final List<File> _incomingUploadQueue = [];
+  int incomingUploadRevision = 0;
 
   List<GokapiFile> files = const [];
   bool loading = false;
@@ -56,10 +66,11 @@ class AppController extends ChangeNotifier {
   final Map<String, TransferProgress> activeDownloads = {};
   TransferProgress? activeUpload;
 
-  Future<void> init() async {
+  Future<void> init({List<String> initialFilePaths = const []}) async {
     if (initialized) return;
-    final cfgDir = await _resolveConfigDir();
+    final cfgDir = await resolveConfigDir();
     final cacheDir = await _resolveCacheDir();
+    _cacheDir = cacheDir;
     _downloadsDir = await _resolveDownloadsDir();
 
     _store = SettingsStore(cfgDir);
@@ -75,6 +86,29 @@ class AppController extends ChangeNotifier {
 
     settings = await _store.loadSettings();
     credentials = await _store.loadCredentials();
+    if (Platform.isWindows) {
+      explorerMenuEnabled = await ExplorerMenu.isEnabled();
+    }
+
+    DesktopBridge.init(onFilesDropped: (paths) {
+      if (draggingOut) return;
+      enqueueIncomingUploadFiles(paths);
+    });
+
+    _singleInstance = await SingleInstanceServer.start(
+      configDir: cfgDir,
+      onActivation: (paths) {
+        unawaited(DesktopBridge.showWindow());
+        if (paths.isNotEmpty) {
+          enqueueIncomingUploadFiles(paths);
+        }
+      },
+    );
+
+    if (initialFilePaths.isNotEmpty) {
+      enqueueIncomingUploadFiles(initialFilePaths);
+    }
+
     initialized = true;
     notifyListeners();
 
@@ -84,11 +118,11 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  static Future<Directory> _resolveConfigDir() async {
+  static Future<Directory> resolveConfigDir() async {
     if (Platform.isLinux) {
       final xdg = Platform.environment['XDG_CONFIG_HOME'];
       if (xdg != null && xdg.isNotEmpty) {
-        return Directory('$xdg/gokapi-flutter');
+        return Directory('$xdg/gokapi-desktop');
       }
     }
     final support = await getApplicationSupportDirectory();
@@ -398,8 +432,92 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  void enqueueIncomingUploadFiles(List<String> paths) {
+    var added = false;
+    for (final p in paths) {
+      final f = File(p);
+      if (f.existsSync() && !_incomingUploadQueue.any((e) => e.path == f.path)) {
+        _incomingUploadQueue.add(f);
+        added = true;
+      }
+    }
+    if (added) {
+      incomingUploadRevision++;
+      notifyListeners();
+    }
+  }
+
+  List<File> takeIncomingUploadFiles() {
+    if (_incomingUploadQueue.isEmpty) return const [];
+    final out = List<File>.of(_incomingUploadQueue);
+    _incomingUploadQueue.clear();
+    return out;
+  }
+
+  Future<void> setExplorerMenuEnabled(bool enabled) async {
+    if (!Platform.isWindows) return;
+    await ExplorerMenu.setEnabled(enabled);
+    explorerMenuEnabled = await ExplorerMenu.isEnabled();
+    notifyListeners();
+  }
+
+  static const _maxDragBytes = 32 * 1024 * 1024;
+
+  Future<void> startDragOut(List<GokapiFile> items) async {
+    final creds = credentials;
+    if (creds == null || items.isEmpty || draggingOut) return;
+    draggingOut = true;
+    try {
+      final links = items
+          .map((f) => f.link(creds.serverUrl, imageHotlink: f.isImage))
+          .join('\n');
+      final totalBytes = items.fold<int>(0, (sum, f) => sum + f.sizeBytes);
+      final anyEncrypted = items.any((f) => f.encrypted);
+
+      if (anyEncrypted || totalBytes > _maxDragBytes) {
+        await DesktopBridge.startDragOut(textFallback: links);
+        return;
+      }
+
+      final cacheBase = _cacheDir ?? await _resolveCacheDir();
+      final dragDir =
+          Directory('${cacheBase.path}${Platform.pathSeparator}drag');
+      await dragDir.create(recursive: true);
+
+      final localPaths = <String>[];
+      for (final f in items) {
+        final existing = await findExistingLocalCopy(f);
+        if (existing != null) {
+          localPaths.add(existing.path);
+          continue;
+        }
+        final cached = File(
+          '${dragDir.path}${Platform.pathSeparator}${f.id}_${safeFilename(f.name)}',
+        );
+        if (!await cached.exists() || await cached.length() != f.sizeBytes) {
+          await client.download(
+            creds: creds,
+            file: f,
+            targetPath: cached.path,
+          );
+        }
+        localPaths.add(cached.path);
+      }
+
+      await DesktopBridge.startDragOut(
+        filePaths: localPaths,
+        textFallback: links,
+      );
+    } catch (_) {
+      // Best-effort drag out.
+    } finally {
+      draggingOut = false;
+    }
+  }
+
   @override
   void dispose() {
+    unawaited(_singleInstance?.close());
     _notifier.stop();
     client.close();
     super.dispose();

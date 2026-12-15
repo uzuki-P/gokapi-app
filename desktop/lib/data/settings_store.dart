@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'dpapi.dart';
 import 'pairing.dart';
 
 enum AppThemeMode { system, light, dark }
@@ -100,6 +102,8 @@ class SettingsStore {
       File('${dir.path}${Platform.pathSeparator}settings.json');
   File get _credsFile =>
       File('${dir.path}${Platform.pathSeparator}credentials.json');
+  File get _dpapiCredsFile =>
+      File('${dir.path}${Platform.pathSeparator}credentials.dpapi');
   File get _seenFile =>
       File('${dir.path}${Platform.pathSeparator}seen_files.json');
 
@@ -123,10 +127,24 @@ class SettingsStore {
   }
 
   Future<ServerCredentials?> loadCredentials() async {
+    if (Platform.isWindows && await _dpapiCredsFile.exists()) {
+      try {
+        final encrypted = await _dpapiCredsFile.readAsBytes();
+        final plain = WindowsDpapi.unprotect(encrypted);
+        if (plain != null) {
+          final decoded = jsonDecode(utf8.decode(plain));
+          return ServerCredentials.fromJson(decoded);
+        }
+      } catch (_) {}
+    }
     try {
       if (!await _credsFile.exists()) return null;
       final decoded = jsonDecode(await _credsFile.readAsString());
-      return ServerCredentials.fromJson(decoded);
+      final creds = ServerCredentials.fromJson(decoded);
+      if (creds != null && Platform.isWindows) {
+        await saveCredentials(creds);
+      }
+      return creds;
     } catch (_) {
       return null;
     }
@@ -134,12 +152,33 @@ class SettingsStore {
 
   Future<void> saveCredentials(ServerCredentials creds) async {
     await dir.create(recursive: true);
-    await _writeAtomic(_credsFile, jsonEncode(creds.toJson()));
+    final payload = jsonEncode(creds.toJson());
+    if (Platform.isWindows) {
+      final encrypted = WindowsDpapi.protect(
+        Uint8List.fromList(utf8.encode(payload)),
+      );
+      if (encrypted != null) {
+        await _writeAtomicBytes(_dpapiCredsFile, encrypted);
+        if (await _credsFile.exists()) {
+          await _credsFile.delete();
+        }
+        return;
+      }
+    }
+    await _writeAtomic(_credsFile, payload);
+    if (Platform.isLinux) {
+      try {
+        await Process.run('chmod', ['600', _credsFile.path]);
+      } catch (_) {}
+    }
   }
 
   Future<void> clearCredentials() async {
     if (await _credsFile.exists()) {
       await _credsFile.delete();
+    }
+    if (await _dpapiCredsFile.exists()) {
+      await _dpapiCredsFile.delete();
     }
   }
 
@@ -162,6 +201,15 @@ class SettingsStore {
   static Future<void> _writeAtomic(File target, String content) async {
     final tmp = File('${target.path}.tmp');
     await tmp.writeAsString(content, flush: true);
+    if (await target.exists()) {
+      await target.delete();
+    }
+    await tmp.rename(target.path);
+  }
+
+  static Future<void> _writeAtomicBytes(File target, Uint8List bytes) async {
+    final tmp = File('${target.path}.tmp');
+    await tmp.writeAsBytes(bytes, flush: true);
     if (await target.exists()) {
       await target.delete();
     }

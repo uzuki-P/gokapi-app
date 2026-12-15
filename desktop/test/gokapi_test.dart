@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -7,6 +8,7 @@ import 'package:gokapi_desktop/data/gokapi_client.dart';
 import 'package:gokapi_desktop/data/models.dart';
 import 'package:gokapi_desktop/data/pairing.dart';
 import 'package:gokapi_desktop/data/preview_store.dart';
+import 'package:gokapi_desktop/data/single_instance.dart';
 
 void main() {
   test('normalizeServerUrl and thumbsUrl', () {
@@ -164,6 +166,31 @@ void main() {
     } finally {
       client.close();
       await server.close(force: true);
+      await tmp.delete(recursive: true);
+    }
+  });
+
+  test('SingleInstanceServer forwards file paths to primary instance', () async {
+    final tmp = await Directory.systemTemp.createTemp('gokapi_si_test_');
+    final received = Completer<List<String>>();
+    final server = await SingleInstanceServer.start(
+      configDir: tmp,
+      onActivation: (paths) {
+        if (!received.isCompleted) received.complete(paths);
+      },
+    );
+    expect(server, isNotNull);
+    try {
+      final forwarded = await SingleInstanceServer.tryForwardToPrimary(
+        configDir: tmp,
+        filePaths: ['/tmp/example.txt'],
+      );
+      expect(forwarded, isTrue);
+      expect(await received.future.timeout(const Duration(seconds: 2)), [
+        '/tmp/example.txt',
+      ]);
+    } finally {
+      await server?.close();
       await tmp.delete(recursive: true);
     }
   });

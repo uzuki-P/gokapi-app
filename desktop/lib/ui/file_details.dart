@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -30,7 +31,10 @@ class FileDetailsPane extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        _PreviewBox(file: file, preview: preview),
+        _DraggablePreview(
+          onDragOut: () => unawaited(controller.startDragOut([file])),
+          child: _PreviewBox(file: file, preview: preview),
+        ),
         const SizedBox(height: 16),
         Text(
           file.name,
@@ -189,6 +193,43 @@ class FileDetailsPane extends StatelessWidget {
         );
       }
     }
+  }
+}
+
+class _DraggablePreview extends StatefulWidget {
+  const _DraggablePreview({required this.onDragOut, required this.child});
+
+  final VoidCallback onDragOut;
+  final Widget child;
+
+  @override
+  State<_DraggablePreview> createState() => _DraggablePreviewState();
+}
+
+class _DraggablePreviewState extends State<_DraggablePreview> {
+  Offset? _start;
+  bool _triggered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onPanStart: (d) {
+        _start = d.globalPosition;
+        _triggered = false;
+      },
+      onPanUpdate: (d) {
+        if (_triggered || _start == null) return;
+        if ((d.globalPosition - _start!).distance >= 12.0) {
+          _triggered = true;
+          widget.onDragOut();
+        }
+      },
+      onPanEnd: (_) {
+        _start = null;
+        _triggered = false;
+      },
+      child: widget.child,
+    );
   }
 }
 

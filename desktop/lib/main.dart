@@ -1,14 +1,28 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
+import 'data/single_instance.dart';
 import 'state/app_controller.dart';
 import 'ui/home_screen.dart';
 import 'ui/settings_screen.dart';
 import 'ui/theme.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  final fileArgs = SingleInstanceServer.extractFileArgs(args);
+  final cfgDir = await AppController.resolveConfigDir();
+  final forwarded = await SingleInstanceServer.tryForwardToPrimary(
+    configDir: cfgDir,
+    filePaths: fileArgs,
+  );
+  if (forwarded) {
+    exit(0);
+  }
+
   final controller = AppController();
-  await controller.init();
+  await controller.init(initialFilePaths: fileArgs);
   runApp(GokapiFlutterApp(controller: controller));
 }
 

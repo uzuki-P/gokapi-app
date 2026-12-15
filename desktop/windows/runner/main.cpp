@@ -1,5 +1,6 @@
 #include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
+#include <ole2.h>
 #include <shellapi.h>
 #include <windows.h>
 
@@ -104,7 +105,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     }
   }
 
-  ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+  ::OleInitialize(nullptr);
 
   flutter::DartProject project(L"data");
   project.set_dart_entrypoint_arguments(std::move(args));
@@ -112,7 +113,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project, tray_mode);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1100, 720);
-  if (!window.Create(L"Files - Gokapi (Flutter)", origin, size)) {
+  if (!window.Create(L"Files - Gokapi", origin, size)) {
+    ::OleUninitialize();
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(tray_mode == WindowsTrayMode::kWindowOnly);
@@ -123,6 +125,6 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     ::DispatchMessage(&msg);
   }
 
-  ::CoUninitialize();
+  ::OleUninitialize();
   return EXIT_SUCCESS;
 }

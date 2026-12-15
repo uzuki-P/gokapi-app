@@ -9,19 +9,27 @@ import '../state/app_controller.dart';
 
 Future<void> showUploadSheet(
   BuildContext context,
-  AppController controller,
-) {
+  AppController controller, {
+  List<File> initialFiles = const [],
+}) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (ctx) => _UploadSheet(controller: controller),
+    builder: (ctx) => _UploadSheet(
+      controller: controller,
+      initialFiles: initialFiles,
+    ),
   );
 }
 
 class _UploadSheet extends StatefulWidget {
-  const _UploadSheet({required this.controller});
+  const _UploadSheet({
+    required this.controller,
+    this.initialFiles = const [],
+  });
   final AppController controller;
+  final List<File> initialFiles;
 
   @override
   State<_UploadSheet> createState() => _UploadSheetState();
@@ -38,6 +46,7 @@ class _UploadSheetState extends State<_UploadSheet> {
   @override
   void initState() {
     super.initState();
+    _picked.addAll(widget.initialFiles);
     _expiryDays = widget.controller.settings.uploadExpiryDays;
     _downloads = widget.controller.settings.uploadDownloads;
   }

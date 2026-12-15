@@ -255,6 +255,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                   ],
                 ),
+                Text(
+                  Platform.isWindows
+                      ? 'API key is encrypted with Windows DPAPI.'
+                      : 'API key is stored in an owner-only file (0600).',
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(color: cs.onSurfaceVariant),
+                ),
                 if (_statusMessage != null) ...[
                   const SizedBox(height: 12),
                   Text(
@@ -435,6 +444,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         );
 
+        final explorerCard = Platform.isWindows
+            ? Card(
+                elevation: 0,
+                color: cs.surfaceContainerLow,
+                child: SwitchListTile(
+                  title: const Text('Windows Explorer right-click menu'),
+                  subtitle: const Text(
+                    'Add "Upload to Gokapi" to Explorer context menu for files (turn off before uninstalling).',
+                  ),
+                  value: widget.controller.explorerMenuEnabled,
+                  onChanged: (v) async {
+                    try {
+                      await widget.controller.setExplorerMenuEnabled(v);
+                    } catch (e) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(e.toString())),
+                        );
+                      }
+                    }
+                  },
+                ),
+              )
+            : null;
+
         return Scaffold(
           appBar: AppBar(
             leading: IconButton(
@@ -456,6 +490,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             if (isDesktop) ...[
                               const SizedBox(height: 16),
                               notifyCard,
+                            ],
+                            if (explorerCard != null) ...[
+                              const SizedBox(height: 16),
+                              explorerCard,
                             ],
                           ],
                         ),
@@ -484,6 +522,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     if (isDesktop) ...[
                       const SizedBox(height: 16),
                       notifyCard,
+                    ],
+                    if (explorerCard != null) ...[
+                      const SizedBox(height: 16),
+                      explorerCard,
                     ],
                   ],
                 ),
