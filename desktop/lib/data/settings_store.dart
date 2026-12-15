@@ -100,19 +100,32 @@ class SettingsStore {
 
   File get _settingsFile =>
       File('${dir.path}${Platform.pathSeparator}settings.json');
+  File get _legacySettingsFile =>
+      File('${dir.path}${Platform.pathSeparator}settings.properties');
   File get _credsFile =>
       File('${dir.path}${Platform.pathSeparator}credentials.json');
   File get _dpapiCredsFile =>
       File('${dir.path}${Platform.pathSeparator}credentials.dpapi');
+  File get _legacyCredsFile =>
+      File('${dir.path}${Platform.pathSeparator}credentials.properties');
   File get _seenFile =>
       File('${dir.path}${Platform.pathSeparator}seen_files.json');
 
   Future<AppSettings> loadSettings() async {
     try {
-      if (!await _settingsFile.exists()) return const AppSettings();
-      final decoded = jsonDecode(await _settingsFile.readAsString());
-      if (decoded is Map<String, dynamic>) {
-        return AppSettings.fromJson(decoded);
+      if (await _settingsFile.exists()) {
+        final decoded = jsonDecode(await _settingsFile.readAsString());
+        if (decoded is Map<String, dynamic>) {
+          return AppSettings.fromJson(decoded);
+        }
+      }
+    } catch (_) {}
+    try {
+      if (await _legacySettingsFile.exists()) {
+        final props = parseJavaProperties(await _legacySettingsFile.readAsString());
+        final imported = _settingsFromLegacyProps(props);
+        await saveSettings(imported);
+        return imported;
       }
     } catch (_) {}
     return const AppSettings();
@@ -138,16 +151,26 @@ class SettingsStore {
       } catch (_) {}
     }
     try {
-      if (!await _credsFile.exists()) return null;
-      final decoded = jsonDecode(await _credsFile.readAsString());
-      final creds = ServerCredentials.fromJson(decoded);
-      if (creds != null && Platform.isWindows) {
-        await saveCredentials(creds);
+      if (await _credsFile.exists()) {
+        final decoded = jsonDecode(await _credsFile.readAsString());
+        final creds = ServerCredentials.fromJson(decoded);
+        if (creds != null && Platform.isWindows) {
+          await saveCredentials(creds);
+        }
+        return creds;
       }
-      return creds;
-    } catch (_) {
-      return null;
-    }
+    } catch (_) {}
+    try {
+      if (await _legacyCredsFile.exists()) {
+        final props = parseJavaProperties(await _legacyCredsFile.readAsString());
+        final creds = _credsFromLegacyProps(props);
+        if (creds != null) {
+          await saveCredentials(creds);
+          return creds;
+        }
+      }
+    } catch (_) {}
+    return null;
   }
 
   Future<void> saveCredentials(ServerCredentials creds) async {
@@ -215,4 +238,142 @@ class SettingsStore {
     }
     await tmp.rename(target.path);
   }
+
+  static AppSettings _settingsFromLegacyProps(Map<String, String> props) {
+    AppThemeMode theme = AppThemeMode.system;
+    switch (props['theme_mode']?.toUpperCase()) {
+      case 'LIGHT':
+        theme = AppThemeMode.light;
+      case 'DARK':
+        theme = AppThemeMode.dark;
+    }
+    final colorSource = props['color_source']?.toUpperCase() == 'USER'
+        ? AppColorSource.custom
+        : AppColorSource.defaultSeed;
+    final rawSeed = props['user_seed'] ?? '';
+    final seed = RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(rawSeed)
+        ? rawSeed
+        : '#00838F';
+    final expiry = int.tryParse(props['upload_expiry'] ?? '') ?? 7;
+    final downloads = int.tryParse(props['upload_downloads'] ?? '') ?? 0;
+    NotifyMode notify = NotifyMode.poll5Min;
+    switch (props['notifications']?.toUpperCase()) {
+      case 'OFF':
+        notify = NotifyMode.off;
+      case 'INSTANT':
+        notify = NotifyMode.instantNtfy;
+      case 'POLL':
+        notify = NotifyMode.poll5Min;
+    }
+    return AppSettings(
+      themeMode: theme,
+      colorSource: colorSource,
+      userSeedHex: seed,
+      uploadExpiryDays: expiry < 0 ? 7 : expiry,
+      uploadDownloads: downloads < 0 ? 0 : downloads,
+      notifyMode: notify,
+    );
+  }
+
+  static ServerCredentials? _credsFromLegacyProps(Map<String, String> props) {
+    final serverUrl = (props['server_url'] ?? '').trim();
+    final apiKey = _decryptLegacyValue(props['api_key'] ?? '').trim();
+    if (serverUrl.isEmpty || apiKey.isEmpty) return null;
+
+    RelayRoute? relay;
+    final relayUrl = (props['relay_url'] ?? '').trim();
+    if (relayUrl.isNotEmpty) {
+      final relayId = _decryptLegacyValue(props['relay_id'] ?? '').trim();
+      final relaySecret =
+          _decryptLegacyValue(props['relay_secret'] ?? '').trim();
+      if (relayId.isNotEmpty && relaySecret.isNotEmpty) {
+        relay = RelayRoute(url: relayUrl, id: relayId, secret: relaySecret);
+      }
+    }
+    return ServerCredentials(
+      serverUrl: serverUrl,
+      apiKey: apiKey,
+      relay: relay,
+    );
+  }
+
+  static String _decryptLegacyValue(String value) {
+    if (!value.startsWith('dpapi:')) return value;
+    if (!Platform.isWindows) return '';
+    try {
+      final raw = base64.decode(value.substring('dpapi:'.length));
+      final plain = WindowsDpapi.unprotect(raw);
+      return plain == null ? '' : utf8.decode(plain);
+    } catch (_) {
+      return '';
+    }
+  }
+}
+
+/// Parses a Java `.properties` file (handling escaped `\:`, `\=`, `\\`, `\uXXXX`).
+Map<String, String> parseJavaProperties(String content) {
+  final result = <String, String>{};
+  for (final rawLine in const LineSplitter().convert(content)) {
+    final line = rawLine.trimLeft();
+    if (line.isEmpty || line.startsWith('#') || line.startsWith('!')) {
+      continue;
+    }
+    var sep = -1;
+    var escaped = false;
+    for (var i = 0; i < line.length; i++) {
+      final ch = line[i];
+      if (escaped) {
+        escaped = false;
+        continue;
+      }
+      if (ch == r'\') {
+        escaped = true;
+        continue;
+      }
+      if (ch == '=' || ch == ':') {
+        sep = i;
+        break;
+      }
+    }
+    if (sep <= 0) continue;
+    final key = _unescapeProperties(line.substring(0, sep).trim());
+    final value = _unescapeProperties(line.substring(sep + 1).trimLeft());
+    if (key.isNotEmpty) {
+      result[key] = value;
+    }
+  }
+  return result;
+}
+
+String _unescapeProperties(String input) {
+  final sb = StringBuffer();
+  for (var i = 0; i < input.length; i++) {
+    final ch = input[i];
+    if (ch == r'\' && i + 1 < input.length) {
+      final next = input[++i];
+      switch (next) {
+        case 'n':
+          sb.write('\n');
+        case 'r':
+          sb.write('\r');
+        case 't':
+          sb.write('\t');
+        case 'u':
+          if (i + 4 < input.length) {
+            final code = int.tryParse(input.substring(i + 1, i + 5), radix: 16);
+            if (code != null) {
+              sb.writeCharCode(code);
+              i += 4;
+              continue;
+            }
+          }
+          sb.write('u');
+        default:
+          sb.write(next);
+      }
+    } else {
+      sb.write(ch);
+    }
+  }
+  return sb.toString();
 }

@@ -119,10 +119,24 @@ class AppController extends ChangeNotifier {
   }
 
   static Future<Directory> resolveConfigDir() async {
+    if (Platform.isWindows) {
+      final localAppData = Platform.environment['LOCALAPPDATA'];
+      if (localAppData != null && localAppData.isNotEmpty) {
+        return Directory('$localAppData\\GokapiDesktop\\config');
+      }
+      final home = Platform.environment['USERPROFILE'];
+      if (home != null && home.isNotEmpty) {
+        return Directory('$home\\AppData\\Local\\GokapiDesktop\\config');
+      }
+    }
     if (Platform.isLinux) {
       final xdg = Platform.environment['XDG_CONFIG_HOME'];
       if (xdg != null && xdg.isNotEmpty) {
         return Directory('$xdg/gokapi-desktop');
+      }
+      final home = Platform.environment['HOME'];
+      if (home != null && home.isNotEmpty) {
+        return Directory('$home/.config/gokapi-desktop');
       }
     }
     final support = await getApplicationSupportDirectory();
@@ -130,10 +144,24 @@ class AppController extends ChangeNotifier {
   }
 
   static Future<Directory> _resolveCacheDir() async {
+    if (Platform.isWindows) {
+      final localAppData = Platform.environment['LOCALAPPDATA'];
+      if (localAppData != null && localAppData.isNotEmpty) {
+        return Directory('$localAppData\\GokapiDesktop\\cache');
+      }
+      final home = Platform.environment['USERPROFILE'];
+      if (home != null && home.isNotEmpty) {
+        return Directory('$home\\AppData\\Local\\GokapiDesktop\\cache');
+      }
+    }
     if (Platform.isLinux) {
       final xdg = Platform.environment['XDG_CACHE_HOME'];
       if (xdg != null && xdg.isNotEmpty) {
-        return Directory('$xdg/gokapi-flutter');
+        return Directory('$xdg/gokapi-desktop');
+      }
+      final home = Platform.environment['HOME'];
+      if (home != null && home.isNotEmpty) {
+        return Directory('$home/.cache/gokapi-desktop');
       }
     }
     return getTemporaryDirectory();

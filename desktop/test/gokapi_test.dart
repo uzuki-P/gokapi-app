@@ -8,6 +8,7 @@ import 'package:gokapi_desktop/data/gokapi_client.dart';
 import 'package:gokapi_desktop/data/models.dart';
 import 'package:gokapi_desktop/data/pairing.dart';
 import 'package:gokapi_desktop/data/preview_store.dart';
+import 'package:gokapi_desktop/data/settings_store.dart';
 import 'package:gokapi_desktop/data/single_instance.dart';
 
 void main() {
@@ -191,6 +192,52 @@ void main() {
       ]);
     } finally {
       await server?.close();
+      await tmp.delete(recursive: true);
+    }
+  });
+
+  test('SettingsStore imports legacy KMP .properties and ignores missing files',
+      () async {
+    final tmp = await Directory.systemTemp.createTemp('gokapi_kmp_compat_');
+    try {
+      final store = SettingsStore(tmp);
+      // Missing files should silently return defaults / null.
+      expect(await store.loadCredentials(), isNull);
+      expect((await store.loadSettings()).themeMode, AppThemeMode.system);
+
+      await File('${tmp.path}/settings.properties').writeAsString(
+        '# KMP settings\n'
+        'theme_mode=DARK\n'
+        'color_source=USER\n'
+        'user_seed=#1565C0\n'
+        'upload_expiry=30\n'
+        'upload_downloads=5\n'
+        'notifications=INSTANT\n',
+      );
+      await File('${tmp.path}/credentials.properties').writeAsString(
+        'server_url=https\\://files.example.ts.net\n'
+        'api_key=my-key-123\n'
+        'relay_url=https\\://relay.example.workers.dev\n'
+        'relay_id=dev-1\n'
+        'relay_secret=sec-1\n',
+      );
+
+      final settings = await store.loadSettings();
+      expect(settings.themeMode, AppThemeMode.dark);
+      expect(settings.colorSource, AppColorSource.custom);
+      expect(settings.userSeedHex, '#1565C0');
+      expect(settings.uploadExpiryDays, 30);
+      expect(settings.uploadDownloads, 5);
+      expect(settings.notifyMode, NotifyMode.instantNtfy);
+
+      final creds = await store.loadCredentials();
+      expect(creds, isNotNull);
+      expect(creds!.serverUrl, 'https://files.example.ts.net');
+      expect(creds.apiKey, 'my-key-123');
+      expect(creds.relay?.url, 'https://relay.example.workers.dev');
+      expect(creds.relay?.id, 'dev-1');
+      expect(creds.relay?.secret, 'sec-1');
+    } finally {
       await tmp.delete(recursive: true);
     }
   });
