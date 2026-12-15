@@ -1,9 +1,8 @@
 # Files - Gokapi
 
-A native Kotlin and Jetpack Compose client for your private Gokapi server,
-shipping as **Files - Gokapi** on Android and **Files - Gokapi Desktop** on
-Linux and Windows. Both apps share the Gokapi client and Material 3 Expressive
-UI components.
+A monorepo client for your private Gokapi server:
+- **`app/` (`Files - Gokapi`)**: Native Kotlin and Jetpack Compose Android client (Material 3 Expressive).
+- **`desktop/` (`Files - Gokapi Desktop`)**: Native **Flutter** desktop client for Linux and Windows (Material 3, low-RAM system tray, background ntfy/polling notifications, and Windows EXE builds on GitHub Actions).
 
 ## Screenshots
 

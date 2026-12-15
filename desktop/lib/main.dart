@@ -1,0 +1,52 @@
+import 'package:flutter/material.dart';
+
+import 'state/app_controller.dart';
+import 'ui/home_screen.dart';
+import 'ui/settings_screen.dart';
+import 'ui/theme.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final controller = AppController();
+  await controller.init();
+  runApp(GokapiFlutterApp(controller: controller));
+}
+
+class GokapiFlutterApp extends StatefulWidget {
+  const GokapiFlutterApp({super.key, required this.controller});
+
+  final AppController controller;
+
+  @override
+  State<GokapiFlutterApp> createState() => _GokapiFlutterAppState();
+}
+
+class _GokapiFlutterAppState extends State<GokapiFlutterApp> {
+  bool _showSettings = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: widget.controller,
+      builder: (context, _) {
+        final s = widget.controller.settings;
+        return MaterialApp(
+          title: 'Files - Gokapi',
+          debugShowCheckedModeBanner: false,
+          themeMode: toFlutterThemeMode(s.themeMode),
+          theme: buildAppTheme(s, Brightness.light),
+          darkTheme: buildAppTheme(s, Brightness.dark),
+          home: _showSettings
+              ? SettingsScreen(
+                  controller: widget.controller,
+                  onBack: () => setState(() => _showSettings = false),
+                )
+              : HomeScreen(
+                  controller: widget.controller,
+                  onOpenSettings: () => setState(() => _showSettings = true),
+                ),
+        );
+      },
+    );
+  }
+}
