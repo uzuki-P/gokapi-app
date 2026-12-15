@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'data/desktop_bridge.dart';
 import 'data/single_instance.dart';
 import 'state/app_controller.dart';
 import 'ui/home_screen.dart';
@@ -50,15 +52,24 @@ class _GokapiFlutterAppState extends State<GokapiFlutterApp> {
           themeMode: toFlutterThemeMode(s.themeMode),
           theme: buildAppTheme(s, Brightness.light),
           darkTheme: buildAppTheme(s, Brightness.dark),
-          home: _showSettings
-              ? SettingsScreen(
-                  controller: widget.controller,
-                  onBack: () => setState(() => _showSettings = false),
-                )
-              : HomeScreen(
-                  controller: widget.controller,
-                  onOpenSettings: () => setState(() => _showSettings = true),
-                ),
+          home: Builder(
+            builder: (ctx) {
+              if (Platform.isWindows) {
+                final isDark = Theme.of(ctx).brightness == Brightness.dark;
+                unawaited(DesktopBridge.setDarkTitleBar(isDark));
+              }
+              return _showSettings
+                  ? SettingsScreen(
+                      controller: widget.controller,
+                      onBack: () => setState(() => _showSettings = false),
+                    )
+                  : HomeScreen(
+                      controller: widget.controller,
+                      onOpenSettings: () =>
+                          setState(() => _showSettings = true),
+                    );
+            },
+          ),
         );
       },
     );

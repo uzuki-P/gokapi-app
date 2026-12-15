@@ -1,5 +1,6 @@
 #include "flutter_window.h"
 
+#include <dwmapi.h>
 #include <flutter/standard_method_codec.h>
 #include <ole2.h>
 #include <shlobj.h>
@@ -258,6 +259,17 @@ void FlutterWindow::SetupDesktopChannel() {
           ::ShowWindow(hwnd, SW_SHOW);
           ::ShowWindow(hwnd, SW_RESTORE);
           ::SetForegroundWindow(hwnd);
+          result->Success();
+          return;
+        }
+        if (call.method_name() == "setDarkTitleBar") {
+          bool dark = false;
+          if (const auto* b = std::get_if<bool>(call.arguments())) {
+            dark = *b;
+          }
+          BOOL value = dark ? TRUE : FALSE;
+          // DWMWA_USE_IMMERSIVE_DARK_MODE = 20 (Windows 10 2004+ / Windows 11)
+          ::DwmSetWindowAttribute(GetHandle(), 20, &value, sizeof(value));
           result->Success();
           return;
         }

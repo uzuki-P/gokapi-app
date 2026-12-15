@@ -27,6 +27,12 @@ class DesktopBridge {
     } catch (_) {}
   }
 
+  static Future<void> setDarkTitleBar(bool dark) async {
+    try {
+      await _channel.invokeMethod<void>('setDarkTitleBar', dark);
+    } catch (_) {}
+  }
+
   static Future<void> startDragOut({
     List<String> filePaths = const [],
     String? textFallback,

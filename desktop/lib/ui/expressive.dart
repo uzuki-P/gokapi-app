@@ -6,6 +6,12 @@ const double kSegmentGap = 2.5;
 const double kOuterRadius = 20.0;
 const double kInnerRadius = 4.0;
 
+/// Lifts deep category colors toward white in dark mode so icons stay crisp.
+Color groupAccent(BuildContext context, Color base) {
+  final isDark = Theme.of(context).colorScheme.surface.computeLuminance() < 0.5;
+  return isDark ? Color.lerp(base, Colors.white, 0.45)! : base;
+}
+
 BorderRadius segmentBorderRadius(
   int index,
   int count, {
@@ -80,12 +86,33 @@ class ExpressiveFileThumb extends StatelessWidget {
         preview!.bytes != null) {
       base = ClipRRect(
         borderRadius: BorderRadius.circular(14),
-        child: Image.memory(
-          preview!.bytes!,
-          width: 48,
-          height: 48,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => _tintedIcon(accent),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.memory(
+              preview!.bytes!,
+              width: 48,
+              height: 48,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => _tintedIcon(context, accent),
+            ),
+            if (file.isVideo)
+              Center(
+                child: Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.play_arrow_rounded,
+                    size: 14,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+          ],
         ),
       );
     } else if (preview != null &&
@@ -112,7 +139,7 @@ class ExpressiveFileThumb extends StatelessWidget {
         ),
       );
     } else {
-      base = _tintedIcon(accent);
+      base = _tintedIcon(context, accent);
     }
 
     return SizedBox(
@@ -149,15 +176,16 @@ class ExpressiveFileThumb extends StatelessWidget {
     );
   }
 
-  Widget _tintedIcon(Color accent) {
+  Widget _tintedIcon(BuildContext context, Color accent) {
+    final lifted = groupAccent(context, accent);
     return Container(
       width: 48,
       height: 48,
       decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.14),
+        color: accent.withValues(alpha: 0.16),
         borderRadius: BorderRadius.circular(16),
       ),
-      child: Icon(iconForCategory(file.category), color: accent, size: 22),
+      child: Icon(iconForCategory(file.category), color: lifted, size: 22),
     );
   }
 }

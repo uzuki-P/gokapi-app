@@ -30,7 +30,7 @@ class FileDetailsPane extends StatelessWidget {
     final isDesktop = Platform.isLinux || Platform.isWindows;
 
     final facts = [
-      (Icons.scale_outlined, 'Size', file.size),
+      (Icons.storage_outlined, 'Size', file.size),
       (Icons.sell_outlined, 'Type', file.contentType),
       (Icons.calendar_today_outlined, 'Uploaded', file.age()),
       (
@@ -372,10 +372,35 @@ class _PreviewBox extends StatelessWidget {
     if (preview != null &&
         preview!.kind == PreviewKind.image &&
         preview!.bytes != null) {
-      return Image.memory(
-        preview!.bytes!,
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => _FallbackIcon(file: file),
+      final isAppIcon = file.isApk || file.isWindows || file.isLinux;
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          Padding(
+            padding: EdgeInsets.all(isAppIcon ? 24 : 0),
+            child: Image.memory(
+              preview!.bytes!,
+              fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => _FallbackIcon(file: file),
+            ),
+          ),
+          if (file.isVideo)
+            Center(
+              child: Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.55),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.play_arrow_rounded,
+                  size: 34,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+        ],
       );
     }
     if (preview != null && preview!.kind == PreviewKind.text) {

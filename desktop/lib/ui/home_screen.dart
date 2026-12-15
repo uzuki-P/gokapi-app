@@ -410,30 +410,55 @@ class _HomeScreenState extends State<HomeScreen> {
                     // Search pill
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                      child: TextField(
-                        controller: _searchController,
-                        focusNode: _searchFocusNode,
-                        onChanged: ctrl.setSearchQuery,
-                        decoration: InputDecoration(
-                          hintText: 'Search files',
-                          prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                          suffixIcon: ctrl.searchQuery.isNotEmpty
-                              ? IconButton(
-                                  icon: const Icon(Icons.close, size: 18),
+                      child: Material(
+                        color: cs.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(28),
+                        child: SizedBox(
+                          height: 46,
+                          child: Row(
+                            children: [
+                              const SizedBox(width: 16),
+                              Icon(
+                                Icons.search_rounded,
+                                size: 20,
+                                color: cs.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: TextField(
+                                  controller: _searchController,
+                                  focusNode: _searchFocusNode,
+                                  onChanged: ctrl.setSearchQuery,
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                  decoration: InputDecoration(
+                                    hintText: 'Search files',
+                                    hintStyle: Theme.of(context)
+                                        .textTheme
+                                        .bodyMedium
+                                        ?.copyWith(color: cs.onSurfaceVariant),
+                                    border: InputBorder.none,
+                                    isDense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                  ),
+                                ),
+                              ),
+                              if (ctrl.searchQuery.isNotEmpty)
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  icon: Icon(
+                                    Icons.close_rounded,
+                                    size: 18,
+                                    color: cs.onSurfaceVariant,
+                                  ),
                                   onPressed: () {
                                     _searchController.clear();
                                     ctrl.setSearchQuery('');
                                   },
                                 )
-                              : null,
-                          filled: true,
-                          fillColor: cs.surfaceContainerHigh,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(28),
-                            borderSide: BorderSide.none,
+                              else
+                                const SizedBox(width: 12),
+                            ],
                           ),
-                          contentPadding:
-                              const EdgeInsets.symmetric(vertical: 12),
                         ),
                       ),
                     ),
@@ -446,14 +471,23 @@ class _HomeScreenState extends State<HomeScreen> {
                         children: FileCategory.values.map((cat) {
                           final selected = cat == ctrl.selectedCategory;
                           final count = counts[cat] ?? 0;
-                          final accent = Color(cat.accentValue);
+                          final baseColor = Color(cat.accentValue);
+                          final liftedAccent = groupAccent(context, baseColor);
                           final bg = selected
-                              ? cs.onSurfaceVariant
-                              : cs.secondaryContainer.withValues(alpha: 0.72);
-                          final fg = selected ? cs.surface : cs.onSurface;
+                              ? (cat == FileCategory.all
+                                  ? cs.secondary
+                                  : baseColor)
+                              : cs.secondaryContainer;
+                          final fg = selected
+                              ? (cat == FileCategory.all
+                                  ? cs.onSecondary
+                                  : Colors.white)
+                              : cs.onSecondaryContainer;
                           final iconColor = selected
-                              ? cs.surface
-                              : (cat == FileCategory.all ? cs.onSurface : accent);
+                              ? fg
+                              : (cat == FileCategory.all
+                                  ? cs.onSecondaryContainer
+                                  : liftedAccent);
 
                           return Material(
                             color: bg,
@@ -492,7 +526,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                       '$count',
                                       style: TextStyle(
                                         fontSize: 11.5,
-                                        color: fg.withValues(alpha: 0.7),
+                                        color: fg.withValues(alpha: 0.72),
                                       ),
                                     ),
                                   ],
@@ -789,11 +823,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return RefreshIndicator(
       onRefresh: () => ctrl.refreshFiles(),
-      child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 2, 16, 96),
-        itemCount: filtered.length,
-        separatorBuilder: (_, __) => const SizedBox(height: kSegmentGap),
-        itemBuilder: (context, index) {
+      child: Scrollbar(
+        interactive: true,
+        child: ListView.separated(
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 96),
+          itemCount: filtered.length,
+          separatorBuilder: (_, __) => const SizedBox(height: kSegmentGap),
+          itemBuilder: (context, index) {
           final file = filtered[index];
           unawaited(ctrl.loadPreview(file, PreviewSize.small));
           final preview = ctrl.previewOf(file.id, PreviewSize.small);
@@ -843,6 +879,7 @@ class _HomeScreenState extends State<HomeScreen> {
             },
           );
         },
+        ),
       ),
     );
   }
