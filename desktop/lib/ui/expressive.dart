@@ -170,14 +170,142 @@ class GroupLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
+      padding: const EdgeInsets.fromLTRB(4, 18, 4, 10),
       child: Text(
         text,
         style: Theme.of(context).textTheme.titleSmall?.copyWith(
               color: cs.primary,
               fontWeight: FontWeight.w700,
+              fontSize: 13.5,
             ),
       ),
+    );
+  }
+}
+
+class ChoiceOption<T> {
+  const ChoiceOption({
+    required this.value,
+    required this.label,
+    this.icon,
+  });
+
+  final T value;
+  final String label;
+  final IconData? icon;
+}
+
+/// Material 3 Expressive connected pill choice row (matches KMP ConnectedChoices).
+class ConnectedChoiceRow<T> extends StatelessWidget {
+  const ConnectedChoiceRow({
+    super.key,
+    required this.options,
+    required this.selected,
+    required this.onSelect,
+    this.containerColor,
+  });
+
+  final List<ChoiceOption<T>> options;
+  final T selected;
+  final ValueChanged<T> onSelect;
+  final Color? containerColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final unselectedBg = containerColor ?? cs.surfaceContainerHigh;
+
+    return Row(
+      children: [
+        for (var i = 0; i < options.length; i++) ...[
+          if (i > 0) const SizedBox(width: 2.5),
+          Expanded(
+            child: Builder(
+              builder: (context) {
+                final opt = options[i];
+                final isSelected = opt.value == selected;
+                final radius = isSelected
+                    ? BorderRadius.circular(24)
+                    : BorderRadius.horizontal(
+                        left: Radius.circular(i == 0 ? 24 : 6),
+                        right: Radius.circular(i == options.length - 1 ? 24 : 6),
+                      );
+                return Material(
+                  color: isSelected ? cs.primary : unselectedBg,
+                  borderRadius: radius,
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    borderRadius: radius,
+                    onTap: () => onSelect(opt.value),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 11,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (opt.icon != null) ...[
+                            Icon(
+                              opt.icon,
+                              size: 16,
+                              color: isSelected
+                                  ? cs.onPrimary
+                                  : cs.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          Flexible(
+                            child: Text(
+                              opt.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: isSelected
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                                color: isSelected
+                                    ? cs.onPrimary
+                                    : cs.onSurface,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class SettingsIconBadge extends StatelessWidget {
+  const SettingsIconBadge({
+    super.key,
+    required this.icon,
+    required this.color,
+  });
+
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Icon(icon, color: color, size: 20),
     );
   }
 }

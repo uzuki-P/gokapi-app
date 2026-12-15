@@ -18,6 +18,7 @@ class AppSettings {
     this.userSeedHex = '#00838F',
     this.uploadExpiryDays = 7,
     this.uploadDownloads = 0,
+    this.autoCopyLink = false,
     this.hapticsEnabled = true,
     this.notifyMode = NotifyMode.poll5Min,
     this.ntfyUrl = '',
@@ -28,6 +29,7 @@ class AppSettings {
   final String userSeedHex;
   final int uploadExpiryDays;
   final int uploadDownloads;
+  final bool autoCopyLink;
   final bool hapticsEnabled;
   final NotifyMode notifyMode;
   final String ntfyUrl;
@@ -38,6 +40,7 @@ class AppSettings {
     String? userSeedHex,
     int? uploadExpiryDays,
     int? uploadDownloads,
+    bool? autoCopyLink,
     bool? hapticsEnabled,
     NotifyMode? notifyMode,
     String? ntfyUrl,
@@ -48,6 +51,7 @@ class AppSettings {
         userSeedHex: userSeedHex ?? this.userSeedHex,
         uploadExpiryDays: uploadExpiryDays ?? this.uploadExpiryDays,
         uploadDownloads: uploadDownloads ?? this.uploadDownloads,
+        autoCopyLink: autoCopyLink ?? this.autoCopyLink,
         hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
         notifyMode: notifyMode ?? this.notifyMode,
         ntfyUrl: ntfyUrl ?? this.ntfyUrl,
@@ -59,6 +63,7 @@ class AppSettings {
         'userSeedHex': userSeedHex,
         'uploadExpiryDays': uploadExpiryDays,
         'uploadDownloads': uploadDownloads,
+        'autoCopyLink': autoCopyLink,
         'hapticsEnabled': hapticsEnabled,
         'notifyMode': notifyMode.name,
         'ntfyUrl': ntfyUrl,
@@ -86,6 +91,7 @@ class AppSettings {
       userSeedHex: seed.isEmpty ? '#00838F' : seed,
       uploadExpiryDays: expiry < 0 ? 7 : expiry,
       uploadDownloads: downloads < 0 ? 0 : downloads,
+      autoCopyLink: map['autoCopyLink'] == true,
       hapticsEnabled: map['hapticsEnabled'] != false,
       notifyMode: parseNotify(map['notifyMode']),
       ntfyUrl: (map['ntfyUrl'] ?? '').toString().trim(),
@@ -271,6 +277,7 @@ class SettingsStore {
       userSeedHex: seed,
       uploadExpiryDays: expiry < 0 ? 7 : expiry,
       uploadDownloads: downloads < 0 ? 0 : downloads,
+      autoCopyLink: props['auto_copy_link']?.toLowerCase() == 'true',
       notifyMode: notify,
     );
   }

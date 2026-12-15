@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/models.dart';
 import '../data/pairing.dart';
@@ -93,13 +94,23 @@ class _UploadSheetState extends State<_UploadSheet> {
         ),
       );
       if (!mounted) return;
+      final creds = widget.controller.credentials;
+      if (widget.controller.settings.autoCopyLink &&
+          creds != null &&
+          uploaded.isNotEmpty) {
+        final links = uploaded
+            .map((f) => f.link(creds.serverUrl, imageHotlink: f.isImage))
+            .join('\n');
+        await Clipboard.setData(ClipboardData(text: links));
+      }
+      if (!mounted) return;
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             uploaded.length == 1
-                ? 'Uploaded ${uploaded.first.name}'
-                : 'Uploaded ${uploaded.length} files',
+                ? 'Uploaded ${uploaded.first.name}${widget.controller.settings.autoCopyLink ? ' (link copied)' : ''}'
+                : 'Uploaded ${uploaded.length} files${widget.controller.settings.autoCopyLink ? ' (links copied)' : ''}',
           ),
         ),
       );
