@@ -247,9 +247,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       children: [
                         Row(
                           children: [
-                            SettingsIconBadge(
-                              icon: Icons.cloud_outlined,
-                              color: cs.primary,
+                            ScallopedBadge(
+                              size: 44,
+                              color: cs.primary.withValues(alpha: 0.16),
+                              child: Icon(
+                                Icons.dns_outlined,
+                                size: 22,
+                                color: cs.primary,
+                              ),
                             ),
                             const SizedBox(width: 14),
                             Expanded(
@@ -703,9 +708,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ConnectedChoiceRow<int>(
                           containerColor: cs.surfaceContainerHighest,
                           options: const [
-                            ChoiceOption(value: 1, label: '1d'),
-                            ChoiceOption(value: 7, label: '7d'),
-                            ChoiceOption(value: 30, label: '30d'),
+                            ChoiceOption(value: 1, label: '1 day'),
+                            ChoiceOption(value: 7, label: '7 days'),
+                            ChoiceOption(value: 30, label: '30 days'),
                             ChoiceOption(value: 0, label: 'Never'),
                           ],
                           selected: s.uploadExpiryDays,

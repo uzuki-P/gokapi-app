@@ -793,12 +793,16 @@ class _HomeScreenState extends State<HomeScreen> {
                                   child: Column(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Icon(
-                                        Icons.description_outlined,
-                                        size: 40,
-                                        color: cs.onSurfaceVariant,
+                                      ScallopedBadge(
+                                        size: 76,
+                                        color: cs.surfaceContainerHighest,
+                                        child: Icon(
+                                          Icons.description_outlined,
+                                          size: 32,
+                                          color: cs.onSurfaceVariant,
+                                        ),
                                       ),
-                                      const SizedBox(height: 12),
+                                      const SizedBox(height: 16),
                                       Text(
                                         'No file selected',
                                         style: Theme.of(context)

@@ -19,6 +19,7 @@ constexpr UINT kTrayCallbackMsg = WM_APP + 1;
 constexpr UINT kTrayIconId = 1001;
 constexpr UINT kTrayMenuShow = 2001;
 constexpr UINT kTrayMenuQuit = 2002;
+constexpr UINT_PTR kTrimTimerId = 3001;
 
 std::wstring Utf8ToWide(const std::string& utf8) {
   if (utf8.empty()) return L"";
@@ -244,6 +245,24 @@ void FlutterWindow::RemoveTrayIcon() {
   }
 }
 
+void FlutterWindow::HideToTray(HWND hwnd) {
+  ::ShowWindow(hwnd, SW_HIDE);
+  if (tray_mode_ == WindowsTrayMode::kHideTrim) {
+    ::SetProcessWorkingSetSize(::GetCurrentProcess(), static_cast<SIZE_T>(-1),
+                               static_cast<SIZE_T>(-1));
+    trim_stage_ = 1;
+    ::SetTimer(hwnd, kTrimTimerId, 600, nullptr);
+  }
+}
+
+void FlutterWindow::RestoreFromTray(HWND hwnd) {
+  ::KillTimer(hwnd, kTrimTimerId);
+  trim_stage_ = 0;
+  ::ShowWindow(hwnd, SW_SHOW);
+  ::ShowWindow(hwnd, SW_RESTORE);
+  ::SetForegroundWindow(hwnd);
+}
+
 void FlutterWindow::SetupDesktopChannel() {
   desktop_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
@@ -255,10 +274,7 @@ void FlutterWindow::SetupDesktopChannel() {
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
                  result) {
         if (call.method_name() == "showWindow") {
-          HWND hwnd = GetHandle();
-          ::ShowWindow(hwnd, SW_SHOW);
-          ::ShowWindow(hwnd, SW_RESTORE);
-          ::SetForegroundWindow(hwnd);
+          RestoreFromTray(GetHandle());
           result->Success();
           return;
         }
@@ -340,6 +356,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  ::KillTimer(GetHandle(), kTrimTimerId);
   RemoveTrayIcon();
   desktop_channel_.reset();
   if (flutter_controller_) {
@@ -383,31 +400,37 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       }
       return 0;
     }
-    case WM_CLOSE:
-      if (tray_mode_ == WindowsTrayMode::kHide ||
-          tray_mode_ == WindowsTrayMode::kHideTrim) {
-        ::ShowWindow(hwnd, SW_HIDE);
-        if (tray_mode_ == WindowsTrayMode::kHideTrim) {
+    case WM_TIMER:
+      if (wparam == kTrimTimerId) {
+        if (!::IsWindowVisible(hwnd) &&
+            tray_mode_ == WindowsTrayMode::kHideTrim) {
           ::SetProcessWorkingSetSize(::GetCurrentProcess(),
                                      static_cast<SIZE_T>(-1),
                                      static_cast<SIZE_T>(-1));
+          if (trim_stage_ == 1) {
+            trim_stage_ = 2;
+            ::SetTimer(hwnd, kTrimTimerId, 2000, nullptr);
+            return 0;
+          }
         }
+        ::KillTimer(hwnd, kTrimTimerId);
+        trim_stage_ = 0;
+        return 0;
+      }
+      break;
+    case WM_CLOSE:
+      if (tray_mode_ == WindowsTrayMode::kHide ||
+          tray_mode_ == WindowsTrayMode::kHideTrim) {
+        HideToTray(hwnd);
         return 0;
       }
       break;
     case kTrayCallbackMsg:
       if (lparam == WM_LBUTTONUP || lparam == WM_LBUTTONDBLCLK) {
         if (::IsWindowVisible(hwnd)) {
-          ::ShowWindow(hwnd, SW_HIDE);
-          if (tray_mode_ == WindowsTrayMode::kHideTrim) {
-            ::SetProcessWorkingSetSize(::GetCurrentProcess(),
-                                       static_cast<SIZE_T>(-1),
-                                       static_cast<SIZE_T>(-1));
-          }
+          HideToTray(hwnd);
         } else {
-          ::ShowWindow(hwnd, SW_SHOW);
-          ::ShowWindow(hwnd, SW_RESTORE);
-          ::SetForegroundWindow(hwnd);
+          RestoreFromTray(hwnd);
         }
         return 0;
       } else if (lparam == WM_RBUTTONUP) {
@@ -427,11 +450,9 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
           ::DestroyMenu(menu);
           if (cmd == kTrayMenuShow) {
             if (::IsWindowVisible(hwnd)) {
-              ::ShowWindow(hwnd, SW_HIDE);
+              HideToTray(hwnd);
             } else {
-              ::ShowWindow(hwnd, SW_SHOW);
-              ::ShowWindow(hwnd, SW_RESTORE);
-              ::SetForegroundWindow(hwnd);
+              RestoreFromTray(hwnd);
             }
           } else if (cmd == kTrayMenuQuit) {
             RemoveTrayIcon();

@@ -472,18 +472,15 @@ class _FallbackIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = Color(file.category.accentValue);
+    final lifted = groupAccent(context, accent);
     return Center(
-      child: Container(
-        width: 80,
-        height: 80,
-        decoration: BoxDecoration(
-          color: accent.withValues(alpha: 0.14),
-          borderRadius: BorderRadius.circular(24),
-        ),
+      child: ScallopedBadge(
+        size: 96,
+        color: accent.withValues(alpha: 0.16),
         child: Icon(
           iconForCategory(file.category),
-          size: 40,
-          color: accent,
+          size: 42,
+          color: lifted,
         ),
       ),
     );

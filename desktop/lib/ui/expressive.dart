@@ -231,16 +231,82 @@ class ExpressiveFileThumb extends StatelessWidget {
 
   Widget _tintedIcon(BuildContext context, Color accent) {
     final lifted = groupAccent(context, accent);
-    return Container(
-      width: 48,
-      height: 48,
-      decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(16),
-      ),
+    return ScallopedBadge(
+      size: 48,
+      color: accent.withValues(alpha: 0.16),
       child: Icon(iconForCategory(file.category), color: lifted, size: 22),
     );
   }
+}
+
+/// Material 3 Expressive 12-lobe scalloped ("cookie") badge used for empty
+/// states, file-type fallback icons, and feature callout headers.
+class ScallopedBadge extends StatelessWidget {
+  const ScallopedBadge({
+    super.key,
+    required this.size,
+    required this.color,
+    required this.child,
+    this.lobes = 12,
+  });
+
+  final double size;
+  final Color color;
+  final Widget child;
+  final int lobes;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _ScallopedPainter(color: color, lobes: lobes),
+        child: Center(child: child),
+      ),
+    );
+  }
+}
+
+class _ScallopedPainter extends CustomPainter {
+  const _ScallopedPainter({required this.color, required this.lobes});
+
+  final Color color;
+  final int lobes;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2;
+    final cy = size.height / 2;
+    final maxR = math.min(cx, cy);
+    final avgR = maxR * 0.91;
+    final amp = maxR * 0.09;
+    final steps = lobes * 12;
+    final path = Path();
+    for (var i = 0; i <= steps; i++) {
+      final theta = (i / steps) * math.pi * 2;
+      final r = avgR + amp * math.cos(lobes * theta);
+      final x = cx + r * math.cos(theta);
+      final y = cy + r * math.sin(theta);
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    path.close();
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.fill
+        ..isAntiAlias = true,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ScallopedPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.lobes != lobes;
 }
 
 class GroupLabel extends StatelessWidget {

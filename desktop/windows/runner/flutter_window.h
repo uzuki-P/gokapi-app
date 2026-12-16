@@ -33,6 +33,8 @@ class FlutterWindow : public Win32Window {
  private:
   void AddTrayIcon(HWND hwnd);
   void RemoveTrayIcon();
+  void HideToTray(HWND hwnd);
+  void RestoreFromTray(HWND hwnd);
   void SetupDesktopChannel();
 
   flutter::DartProject project_;
@@ -42,6 +44,7 @@ class FlutterWindow : public Win32Window {
       desktop_channel_;
   NOTIFYICONDATAW tray_icon_{};
   bool tray_added_ = false;
+  int trim_stage_ = 0;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_
