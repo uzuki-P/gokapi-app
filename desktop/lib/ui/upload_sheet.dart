@@ -243,11 +243,8 @@ class _UploadDialogState extends State<_UploadDialog> {
                 obscureText: true,
                 decoration: InputDecoration(
                   labelText: 'Optional download password',
-                  filled: true,
-                  fillColor: cs.surfaceContainerHighest,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide.none,
                   ),
                 ),
               ),

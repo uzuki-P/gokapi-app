@@ -145,12 +145,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             minLines: 2,
             maxLines: 4,
             decoration: InputDecoration(
+              labelText: 'Pairing link',
               hintText: 'https://files.example.ts.net/pair#...',
-              filled: true,
-              fillColor: Theme.of(ctx).colorScheme.surfaceContainerHighest,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide.none,
               ),
             ),
           ),
@@ -199,15 +197,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       hintText: hint,
       helperText: helper,
       helperMaxLines: 2,
-      filled: true,
-      fillColor: cs.surfaceContainerHigh,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide.none,
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: cs.primary, width: 1.5),
       ),
       suffixIcon: suffix,
     );

@@ -86,5 +86,10 @@ ThemeData buildAppTheme(AppSettings settings, Brightness brightness) {
         textStyle: const TextStyle(fontWeight: FontWeight.w600),
       ),
     ),
+    inputDecorationTheme: InputDecorationTheme(
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+      ),
+    ),
   );
 }
