@@ -53,7 +53,7 @@ jobs:
 
       - name: Build Flutter Windows release
         working-directory: desktop
-        run: flutter build windows --release --build-name=${{ steps.ver.outputs.version }} --build-number=${{ steps.ver.outputs.count }}
+        run: flutter build windows --release --build-name=${{ steps.ver.outputs.version }} --build-number=${{ steps.ver.outputs.count }} --dart-define=APP_VERSION=${{ steps.ver.outputs.version }}
 
       - name: Build Windows EXE installer (Inno Setup)
         shell: pwsh

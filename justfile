@@ -64,19 +64,19 @@ build-apk-dev:
 # Run the Flutter desktop app from source on Linux.
 [linux]
 dev-desktop:
-    cd desktop && env -u LD_LIBRARY_PATH bash -c '{{flutter_cmd}}' _ run -d linux
+    cd desktop && env -u LD_LIBRARY_PATH bash -c '{{flutter_cmd}}' _ run -d linux --dart-define=APP_VERSION='{{desktop_version}}'
 
 # Run the Flutter desktop app from source on Windows.
 [windows]
 dev-desktop:
-    cd desktop && flutter run -d windows
+    cd desktop && flutter run -d windows --dart-define=APP_VERSION={{desktop_version}}
 
 # Build the Linux Flutter release bundle and stage a tarball in _apk/.
 [linux]
 build-linux:
     #!/usr/bin/env bash
     set -euo pipefail
-    (cd desktop && bash -c '{{flutter_cmd}}' _ build linux --release --build-name='{{desktop_version}}' --build-number='{{commit_count}}')
+    (cd desktop && bash -c '{{flutter_cmd}}' _ build linux --release --build-name='{{desktop_version}}' --build-number='{{commit_count}}' --dart-define=APP_VERSION='{{desktop_version}}')
     tar -czf '{{linux_tarball}}' -C '{{linux_bundle}}' .
     bash scripts/stage-artifact '{{linux_tarball}}' '{{desktop_id}}' '{{desktop_version}}' _apk
 

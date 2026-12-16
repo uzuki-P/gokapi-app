@@ -10,6 +10,8 @@ import '../state/app_controller.dart';
 import 'expressive.dart';
 import 'theme.dart';
 
+const String kAppVersion = String.fromEnvironment('APP_VERSION');
+
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
@@ -930,7 +932,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 ],
                                 const SizedBox(height: 28),
                                 Text(
-                                  'Files - Gokapi Desktop (Flutter)',
+                                  kAppVersion.isEmpty
+                                      ? 'gokapi-desktop (dev)'
+                                      : 'gokapi-desktop v$kAppVersion',
                                   textAlign: TextAlign.center,
                                   style: Theme.of(context)
                                       .textTheme
