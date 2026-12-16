@@ -28,12 +28,14 @@ class _HomeScreenState extends State<HomeScreen> {
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   int _lastIncomingRev = 0;
-  bool _uploadSheetOpen = false;
+  int _lastNoticeRev = 0;
+  bool _uploadDialogOpen = false;
   bool _selectionMode = false;
 
   @override
   void initState() {
     super.initState();
+    _lastNoticeRev = widget.controller.noticeRevision;
     widget.controller.addListener(_onControllerChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkIncomingUploads());
   }
@@ -51,10 +53,22 @@ class _HomeScreenState extends State<HomeScreen> {
       WidgetsBinding.instance
           .addPostFrameCallback((_) => _checkIncomingUploads());
     }
+    if (widget.controller.noticeRevision != _lastNoticeRev) {
+      _lastNoticeRev = widget.controller.noticeRevision;
+      final msg = widget.controller.lastNotice;
+      if (msg != null && mounted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(msg)),
+          );
+        });
+      }
+    }
   }
 
   Future<void> _checkIncomingUploads() async {
-    if (!mounted || _uploadSheetOpen) return;
+    if (!mounted || _uploadDialogOpen) return;
     _lastIncomingRev = widget.controller.incomingUploadRevision;
     final files = widget.controller.takeIncomingUploadFiles();
     if (files.isEmpty) return;
@@ -66,11 +80,47 @@ class _HomeScreenState extends State<HomeScreen> {
       );
       return;
     }
-    _uploadSheetOpen = true;
+    _uploadDialogOpen = true;
     try {
-      await showUploadSheet(context, widget.controller, initialFiles: files);
+      await showUploadDialog(context, widget.controller, initialFiles: files);
     } finally {
-      _uploadSheetOpen = false;
+      _uploadDialogOpen = false;
+    }
+  }
+
+  Future<void> _openUploadPicker() async {
+    if (_uploadDialogOpen || widget.controller.credentials == null) return;
+    _uploadDialogOpen = true;
+    try {
+      await pickAndUploadFiles(context, widget.controller);
+    } finally {
+      _uploadDialogOpen = false;
+    }
+  }
+
+  Future<void> _downloadAndOfferOpen(GokapiFile file, {bool openImmediately = false}) async {
+    final ctrl = widget.controller;
+    try {
+      final saved = await ctrl.downloadFile(file);
+      if (openImmediately) {
+        await ctrl.openFile(saved);
+        return;
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Saved ${file.name} to Downloads/Gokapi'),
+          action: SnackBarAction(
+            label: 'Open',
+            onPressed: () => ctrl.openFile(saved),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.toString())));
+      }
     }
   }
 
@@ -110,7 +160,11 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() => _selectionMode = false);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Saved $ok ${ok == 1 ? 'file' : 'files'} to Downloads/Gokapi')),
+        SnackBar(
+          content: Text(
+            'Saved $ok ${ok == 1 ? 'file' : 'files'} to Downloads/Gokapi',
+          ),
+        ),
       );
     }
   }
@@ -182,6 +236,16 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       items: [
         PopupMenuItem(
+          value: 'open',
+          enabled: !file.encrypted,
+          child: const ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.open_in_new_rounded, size: 18),
+            title: Text('Open'),
+          ),
+        ),
+        PopupMenuItem(
           value: 'download',
           enabled: !file.encrypted,
           child: ListTile(
@@ -237,25 +301,10 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted || choice == null) return;
 
     switch (choice) {
+      case 'open':
+        await _downloadAndOfferOpen(file, openImmediately: true);
       case 'download':
-        try {
-          final saved = await ctrl.downloadFile(file);
-          if (!mounted) return;
-          ScaffoldMessenger.of(this.context).showSnackBar(
-            SnackBar(
-              content: Text('Saved to ${saved.path}'),
-              action: SnackBarAction(
-                label: 'Open',
-                onPressed: () => ctrl.openFile(saved),
-              ),
-            ),
-          );
-        } catch (e) {
-          if (mounted) {
-            ScaffoldMessenger.of(this.context)
-                .showSnackBar(SnackBar(content: Text(e.toString())));
-          }
-        }
+        await _downloadAndOfferOpen(file);
       case 'folder':
         try {
           final saved = await ctrl.downloadFile(file);
@@ -288,7 +337,6 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final isWide = MediaQuery.sizeOf(context).width >= 840;
 
     return CallbackShortcuts(
       bindings: {
@@ -298,6 +346,13 @@ class _HomeScreenState extends State<HomeScreen> {
             baseOffset: 0,
             extentOffset: _searchController.text.length,
           );
+        },
+        const SingleActivator(LogicalKeyboardKey.keyA, control: true): () {
+          if (!_searchFocusNode.hasFocus) {
+            widget.controller.selectAllVisible();
+            setState(() =>
+                _selectionMode = widget.controller.multiSelectedIds.isNotEmpty);
+          }
         },
         const SingleActivator(LogicalKeyboardKey.f5): () {
           if (widget.controller.credentials != null) {
@@ -310,9 +365,7 @@ class _HomeScreenState extends State<HomeScreen> {
           }
         },
         const SingleActivator(LogicalKeyboardKey.keyU, control: true): () {
-          if (widget.controller.credentials != null && !_uploadSheetOpen) {
-            unawaited(showUploadSheet(context, widget.controller));
-          }
+          unawaited(_openUploadPicker());
         },
         const SingleActivator(LogicalKeyboardKey.delete): () {
           if (!_searchFocusNode.hasFocus) {
@@ -323,6 +376,8 @@ class _HomeScreenState extends State<HomeScreen> {
           if (widget.controller.multiSelectedIds.isNotEmpty || _selectionMode) {
             widget.controller.clearMultiSelect();
             setState(() => _selectionMode = false);
+          } else if (widget.controller.selectedFileId != null) {
+            widget.controller.selectFile(null);
           } else if (widget.controller.searchQuery.isNotEmpty) {
             _searchController.clear();
             widget.controller.setSearchQuery('');
@@ -347,15 +402,20 @@ class _HomeScreenState extends State<HomeScreen> {
             final subtitle = creds == null
                 ? 'Not connected'
                 : '$fileCountLabel · ${hostOf(creds.serverUrl)}';
+            final unfiltered = ctrl.searchQuery.trim().isEmpty &&
+                ctrl.selectedCategory == FileCategory.all;
 
-            final leftPane = Stack(
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Expressive top header (no stock AppBar)
+            return Scaffold(
+              body: LayoutBuilder(
+                builder: (context, constraints) {
+                  final isWide = constraints.maxWidth >= 840;
+                  final paneWidth =
+                      (constraints.maxWidth * 0.4).clamp(360.0, 480.0);
+
+                  final listItems = <Widget>[
+                    // Expressive top header (scrolls with list, matching KMP LazyColumn)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 18, 16, 12),
+                      padding: const EdgeInsets.fromLTRB(4, 18, 0, 12),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
@@ -417,7 +477,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     // Search pill
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      padding: const EdgeInsets.only(bottom: 12),
                       child: Material(
                         color: cs.surfaceContainerHigh,
                         borderRadius: BorderRadius.circular(28),
@@ -472,7 +532,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     // Wrapping color-coded category toggle chips
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      padding: const EdgeInsets.only(bottom: 14),
                       child: Wrap(
                         spacing: 8,
                         runSpacing: 8,
@@ -550,198 +610,238 @@ class _HomeScreenState extends State<HomeScreen> {
                         }).toList(),
                       ),
                     ),
-                    if (ctrl.loading)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 16),
-                        child: LinearProgressIndicator(minHeight: 2),
-                      ),
-                    // "Recent files" section header + count + multi-select toggle
-                    if (creds != null)
+                    // Live non-blocking Uploading cards
+                    if (ctrl.activeUploads.isNotEmpty) ...[
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 4, 14, 6),
-                        child: Row(
-                          children: [
-                            Text(
-                              'Recent files',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w700),
-                            ),
-                            const Spacer(),
-                            Text(
-                              inSelect
-                                  ? '${multi.length} selected'
-                                  : '${filtered.length} ${filtered.length == 1 ? 'file' : 'files'}',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(color: cs.onSurfaceVariant),
-                            ),
-                            const SizedBox(width: 4),
-                            IconButton(
-                              tooltip:
-                                  inSelect ? 'Exit selection' : 'Select files',
-                              visualDensity: VisualDensity.compact,
-                              onPressed: () {
-                                if (inSelect) {
-                                  ctrl.clearMultiSelect();
-                                  setState(() => _selectionMode = false);
-                                } else {
-                                  setState(() => _selectionMode = true);
-                                }
-                              },
-                              icon: Icon(
-                                inSelect
-                                    ? Icons.close_rounded
-                                    : Icons.library_add_check_outlined,
-                                size: 20,
-                                color: inSelect
-                                    ? cs.primary
-                                    : cs.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
+                        padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
+                        child: Text(
+                          'Uploading',
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w700),
                         ),
                       ),
-                    Expanded(
-                      child: _buildBody(
-                        context: context,
-                        ctrl: ctrl,
-                        filtered: filtered,
-                        isWide: isWide,
-                        inSelect: inSelect,
-                      ),
-                    ),
-                  ],
-                ),
-                // Floating bottom-right Upload FAB (or multi-select toolbar) inside the left pane
-                Positioned(
-                  right: 18,
-                  bottom: 18,
-                  child: inSelect && multi.isNotEmpty
-                      ? Material(
-                          elevation: 4,
-                          color: cs.primaryContainer,
-                          borderRadius: BorderRadius.circular(28),
+                      for (var i = 0; i < ctrl.activeUploads.length; i++) ...[
+                        if (i > 0) const SizedBox(height: kSegmentGap),
+                        Material(
+                          color: cs.surfaceContainerLow,
+                          borderRadius:
+                              segmentBorderRadius(i, ctrl.activeUploads.length),
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                IconButton(
-                                  tooltip: 'Download selected',
-                                  onPressed: _saveSelectedFiles,
-                                  icon: Icon(
-                                    Icons.download_rounded,
-                                    color: cs.onPrimaryContainer,
-                                  ),
+                                Row(
+                                  children: [
+                                    Icon(Icons.upload_rounded,
+                                        size: 18, color: cs.primary),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        ctrl.activeUploads[i].label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      '${formatBytes(ctrl.activeUploads[i].doneBytes)} / ${formatBytes(ctrl.activeUploads[i].totalBytes)}',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(color: cs.onSurfaceVariant),
+                                    ),
+                                  ],
                                 ),
-                                IconButton(
-                                  tooltip: 'Copy links',
-                                  onPressed: _copySelectedLinks,
-                                  icon: Icon(
-                                    Icons.link_rounded,
-                                    color: cs.onPrimaryContainer,
-                                  ),
-                                ),
-                                IconButton(
-                                  tooltip: 'Delete selected',
-                                  onPressed: () => _deleteFilesWithConfirm(
-                                    Set<String>.of(multi),
-                                    '${multi.length} files',
-                                  ),
-                                  icon: Icon(
-                                    Icons.delete_outline_rounded,
-                                    color: cs.error,
-                                  ),
+                                const SizedBox(height: 8),
+                                WavyLinearProgressIndicator(
+                                  value: ctrl.activeUploads[i].fraction,
                                 ),
                               ],
                             ),
                           ),
-                        )
-                      : ExpressiveHoverScale(
-                          hoverScale: 0.96,
-                          pressScale: 0.92,
-                          child: FloatingActionButton.extended(
-                            elevation: 3,
-                            backgroundColor: cs.primaryContainer,
-                            foregroundColor: cs.onPrimaryContainer,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(18),
-                            ),
-                            onPressed: creds == null
-                                ? widget.onOpenSettings
-                                : () => showUploadSheet(context, ctrl),
-                            icon: const Icon(Icons.upload_rounded),
-                            label: const Text(
-                              'Upload',
-                              style: TextStyle(fontWeight: FontWeight.w600),
-                            ),
-                          ),
                         ),
-                ),
-              ],
-            );
+                      ],
+                      const SizedBox(height: 12),
+                    ],
+                    if (ctrl.loading)
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 8),
+                        child: WavyLinearProgressIndicator(),
+                      ),
+                    // Main content area
+                    ..._buildContentSlivers(
+                      context: context,
+                      ctrl: ctrl,
+                      filtered: filtered,
+                      isWide: isWide,
+                      inSelect: inSelect,
+                      unfiltered: unfiltered,
+                    ),
+                  ];
 
-            final detailsPane = Padding(
-              padding: const EdgeInsets.fromLTRB(4, 16, 16, 16),
-              child: Material(
-                color: cs.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(28),
-                clipBehavior: Clip.antiAlias,
-                child: selectedFile == null
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
+                  final leftPane = Stack(
+                    children: [
+                      RefreshIndicator(
+                        onRefresh: () => ctrl.refreshFiles(),
+                        child: Scrollbar(
+                          interactive: true,
+                          child: ListView(
+                            padding: const EdgeInsets.fromLTRB(20, 0, 20, 120),
                             children: [
-                              Icon(
-                                Icons.description_outlined,
-                                size: 40,
-                                color: cs.onSurfaceVariant,
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                'No file selected',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleMedium
-                                    ?.copyWith(fontWeight: FontWeight.w600),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                'Select a file to see its details and actions here.\nDrop files anywhere to upload.',
-                                textAlign: TextAlign.center,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall
-                                    ?.copyWith(color: cs.onSurfaceVariant),
+                              Center(
+                                child: ConstrainedBox(
+                                  constraints:
+                                      const BoxConstraints(maxWidth: 880),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: listItems,
+                                  ),
+                                ),
                               ),
                             ],
                           ),
                         ),
-                      )
-                    : FileDetailsPane(
-                        controller: ctrl,
-                        file: selectedFile,
                       ),
-              ),
-            );
+                      Positioned(
+                        right: 20,
+                        bottom: 20,
+                        child: inSelect && multi.isNotEmpty
+                            ? Material(
+                                elevation: 4,
+                                color: cs.primaryContainer,
+                                borderRadius: BorderRadius.circular(28),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        tooltip: 'Download selected',
+                                        onPressed: _saveSelectedFiles,
+                                        icon: Icon(
+                                          Icons.download_rounded,
+                                          color: cs.onPrimaryContainer,
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Copy links',
+                                        onPressed: _copySelectedLinks,
+                                        icon: Icon(
+                                          Icons.link_rounded,
+                                          color: cs.onPrimaryContainer,
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Delete selected',
+                                        onPressed: () =>
+                                            _deleteFilesWithConfirm(
+                                          Set<String>.of(multi),
+                                          '${multi.length} files',
+                                        ),
+                                        icon: Icon(
+                                          Icons.delete_outline_rounded,
+                                          color: cs.error,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              )
+                            : ExpressiveHoverScale(
+                                hoverScale: 0.96,
+                                pressScale: 0.92,
+                                child: FloatingActionButton.extended(
+                                  elevation: 3,
+                                  backgroundColor: cs.primaryContainer,
+                                  foregroundColor: cs.onPrimaryContainer,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(18),
+                                  ),
+                                  onPressed: creds == null
+                                      ? widget.onOpenSettings
+                                      : _openUploadPicker,
+                                  icon: const Icon(Icons.upload_rounded),
+                                  label: const Text(
+                                    'Upload',
+                                    style:
+                                        TextStyle(fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                              ),
+                      ),
+                    ],
+                  );
 
-            return Scaffold(
-              body: isWide
-                  ? Row(
-                      children: [
-                        Expanded(flex: 57, child: leftPane),
-                        Expanded(flex: 43, child: detailsPane),
-                      ],
-                    )
-                  : leftPane,
+                  final detailsPane = SizedBox(
+                    width: paneWidth,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 16, 16, 16),
+                      child: Material(
+                        color: cs.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(28),
+                        clipBehavior: Clip.antiAlias,
+                        child: selectedFile == null
+                            ? Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(24),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.description_outlined,
+                                        size: 40,
+                                        color: cs.onSurfaceVariant,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Text(
+                                        'No file selected',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleMedium
+                                            ?.copyWith(
+                                                fontWeight: FontWeight.w600),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        'Select a file to see its details and actions here.\nDrop files anywhere to upload.',
+                                        textAlign: TextAlign.center,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall
+                                            ?.copyWith(
+                                                color: cs.onSurfaceVariant),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              )
+                            : FileDetailsPane(
+                                controller: ctrl,
+                                file: selectedFile,
+                              ),
+                      ),
+                    ),
+                  );
+
+                  return isWide
+                      ? Row(
+                          children: [
+                            Expanded(child: leftPane),
+                            detailsPane,
+                          ],
+                        )
+                      : leftPane;
+                },
+              ),
             );
           },
         ),
@@ -749,56 +849,60 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildBody({
+  List<Widget> _buildContentSlivers({
     required BuildContext context,
     required AppController ctrl,
     required List<GokapiFile> filtered,
     required bool isWide,
     required bool inSelect,
+    required bool unfiltered,
   }) {
     final cs = Theme.of(context).colorScheme;
     if (ctrl.credentials == null) {
-      return Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360),
-          child: Card(
-            elevation: 0,
-            color: cs.surfaceContainerLow,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(24),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.cloud_off_rounded, size: 40, color: cs.primary),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Connect your Gokapi server in Settings to see and upload files.',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: cs.onSurfaceVariant,
-                        ),
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton.tonalIcon(
-                    onPressed: widget.onOpenSettings,
-                    icon: const Icon(Icons.settings_outlined),
-                    label: const Text('Open Settings'),
-                  ),
-                ],
+      return [
+        const SizedBox(height: 48),
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: Card(
+              elevation: 0,
+              color: cs.surfaceContainerLow,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.cloud_off_rounded, size: 40, color: cs.primary),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Connect your Gokapi server in Settings to see and upload files.',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton.tonalIcon(
+                      onPressed: widget.onOpenSettings,
+                      icon: const Icon(Icons.settings_outlined),
+                      label: const Text('Open Settings'),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
         ),
-      );
+      ];
     }
 
     if (ctrl.errorMessage != null && ctrl.files.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
+      return [
+        const SizedBox(height: 48),
+        Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -813,92 +917,146 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
         ),
-      );
+      ];
     }
 
     if (filtered.isEmpty) {
-      return RefreshIndicator(
-        onRefresh: () => ctrl.refreshFiles(),
-        child: ListView(
-          children: [
-            const SizedBox(height: 100),
-            Center(
-              child: Text(
-                ctrl.files.isEmpty
-                    ? 'No files on server yet. Drop files here to upload.'
-                    : 'No files match this filter.',
+      return [
+        const SizedBox(height: 64),
+        Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                unfiltered ? Icons.cloud_upload_outlined : Icons.search_off_rounded,
+                size: 40,
+                color: cs.onSurfaceVariant,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                unfiltered ? 'No files yet' : 'No matching files',
                 style: Theme.of(context)
                     .textTheme
-                    .bodyMedium
+                    .titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                unfiltered
+                    ? 'Upload a file or drop one on this window.'
+                    : 'Try another name or file type.',
+                style: Theme.of(context)
+                    .textTheme
+                    .bodySmall
                     ?.copyWith(color: cs.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+      ];
+    }
+
+    return [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 2, 0, 8),
+        child: Row(
+          children: [
+            Text(
+              unfiltered ? 'Recent files' : 'Results',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const Spacer(),
+            Text(
+              inSelect
+                  ? '${ctrl.multiSelectedIds.length} selected'
+                  : '${filtered.length} ${filtered.length == 1 ? 'file' : 'files'}',
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(color: cs.onSurfaceVariant),
+            ),
+            const SizedBox(width: 4),
+            IconButton(
+              tooltip: inSelect ? 'Exit selection (Esc)' : 'Select all (Ctrl+A)',
+              visualDensity: VisualDensity.compact,
+              onPressed: () {
+                if (inSelect) {
+                  ctrl.clearMultiSelect();
+                  setState(() => _selectionMode = false);
+                } else {
+                  ctrl.selectAllVisible();
+                  setState(() => _selectionMode = true);
+                }
+              },
+              icon: Icon(
+                inSelect
+                    ? Icons.close_rounded
+                    : Icons.library_add_check_outlined,
+                size: 20,
+                color: inSelect ? cs.primary : cs.onSurfaceVariant,
               ),
             ),
           ],
         ),
-      );
-    }
-
-    return RefreshIndicator(
-      onRefresh: () => ctrl.refreshFiles(),
-      child: Scrollbar(
-        interactive: true,
-        child: ListView.separated(
-          padding: const EdgeInsets.fromLTRB(16, 2, 16, 96),
-          itemCount: filtered.length,
-          separatorBuilder: (_, __) => const SizedBox(height: kSegmentGap),
-          itemBuilder: (context, index) {
-          final file = filtered[index];
-          unawaited(ctrl.loadPreview(file, PreviewSize.small));
-          final preview = ctrl.previewOf(file.id, PreviewSize.small);
-          final isFocused = isWide && ctrl.selectedFileId == file.id;
-          final isMulti = ctrl.multiSelectedIds.contains(file.id);
-          final isHighlighted = isFocused || isMulti;
-
-          return _FileRowCard(
-            file: file,
-            preview: preview,
-            borderRadius: segmentBorderRadius(
-              index,
-              filtered.length,
-              isolated: isHighlighted,
-            ),
-            highlighted: isHighlighted,
-            multiChecked: isMulti,
-            onTap: () {
-              if (inSelect) {
-                ctrl.toggleMultiSelect(file.id);
-                return;
-              }
-              ctrl.selectFile(file);
-              if (!isWide) {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => FileDetailsPage(
-                      controller: ctrl,
-                      fileId: file.id,
-                    ),
-                  ),
-                );
-              }
-            },
-            onLongPress: () {
-              ctrl.toggleMultiSelect(file.id);
-              setState(() => _selectionMode = ctrl.multiSelectedIds.isNotEmpty);
-            },
-            onSecondaryTap: (pos) => _showRowContextMenu(context, pos, file),
-            onDragOut: () {
-              final items = (isMulti && ctrl.multiSelectedIds.isNotEmpty)
-                  ? ctrl.files
-                      .where((f) => ctrl.multiSelectedIds.contains(f.id))
-                      .toList()
-                  : [file];
-              unawaited(ctrl.startDragOut(items));
-            },
-          );
-        },
-        ),
       ),
-    );
+      for (var i = 0; i < filtered.length; i++) ...[
+        if (i > 0) const SizedBox(height: kSegmentGap),
+        Builder(
+          builder: (context) {
+            final file = filtered[i];
+            unawaited(ctrl.loadPreview(file, PreviewSize.small));
+            final preview = ctrl.previewOf(file.id, PreviewSize.small);
+            final isFocused = isWide && ctrl.selectedFileId == file.id;
+            final isMulti = ctrl.multiSelectedIds.contains(file.id);
+            final isHighlighted = isFocused || isMulti;
+            final download = ctrl.activeDownloads[file.id];
+
+            return _FileRowCard(
+              file: file,
+              preview: preview,
+              download: download,
+              borderRadius: segmentBorderRadius(
+                i,
+                filtered.length,
+                isolated: isHighlighted,
+              ),
+              highlighted: isHighlighted,
+              multiChecked: isMulti,
+              onTap: () {
+                final ctrlPressed = HardwareKeyboard.instance.isControlPressed;
+                if (inSelect || ctrlPressed) {
+                  ctrl.toggleMultiSelect(file.id);
+                  setState(
+                      () => _selectionMode = ctrl.multiSelectedIds.isNotEmpty);
+                  return;
+                }
+                if (isWide) {
+                  ctrl.selectFile(file);
+                } else {
+                  unawaited(_downloadAndOfferOpen(file));
+                }
+              },
+              onLongPress: () {
+                ctrl.toggleMultiSelect(file.id);
+                setState(() => _selectionMode = ctrl.multiSelectedIds.isNotEmpty);
+              },
+              onSecondaryTap: (pos) => _showRowContextMenu(context, pos, file),
+              onDragOut: () {
+                final items = (isMulti && ctrl.multiSelectedIds.isNotEmpty)
+                    ? ctrl.files
+                        .where((f) => ctrl.multiSelectedIds.contains(f.id))
+                        .toList()
+                    : [file];
+                unawaited(ctrl.startDragOut(items));
+              },
+            );
+          },
+        ),
+      ],
+    ];
   }
 }
 
@@ -906,6 +1064,7 @@ class _FileRowCard extends StatefulWidget {
   const _FileRowCard({
     required this.file,
     required this.preview,
+    required this.download,
     required this.borderRadius,
     required this.highlighted,
     required this.multiChecked,
@@ -917,6 +1076,7 @@ class _FileRowCard extends StatefulWidget {
 
   final GokapiFile file;
   final FilePreview? preview;
+  final TransferProgress? download;
   final BorderRadius borderRadius;
   final bool highlighted;
   final bool multiChecked;
@@ -981,88 +1141,104 @@ class _FileRowCardState extends State<_FileRowCard> {
           onLongPress: widget.onLongPress,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 11, 6, 11),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ExpressiveFileThumb(
-                  file: f,
-                  preview: widget.preview,
-                  checked: widget.multiChecked,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        f.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 14.5,
-                              color: titleColor,
-                            ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${f.size} · ${f.age()}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: subtitleColor,
-                              fontSize: 12.5,
-                            ),
-                      ),
-                      const SizedBox(height: 2),
-                      Row(
+                Row(
+                  children: [
+                    ExpressiveFileThumb(
+                      file: f,
+                      preview: widget.preview,
+                      checked: widget.multiChecked,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
-                            f.unlimitedTime
-                                ? Icons.all_inclusive
-                                : Icons.hourglass_bottom_rounded,
-                            size: 13,
-                            color: subtitleColor,
+                          Text(
+                            f.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style:
+                                Theme.of(context).textTheme.bodyLarge?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 14.5,
+                                      color: titleColor,
+                                    ),
                           ),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: Text(
-                              expiryLine,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(
-                                    color: subtitleColor,
-                                    fontSize: 11.5,
-                                  ),
-                            ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${f.size} · ${f.age()}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style:
+                                Theme.of(context).textTheme.bodySmall?.copyWith(
+                                      color: subtitleColor,
+                                      fontSize: 12.5,
+                                    ),
+                          ),
+                          const SizedBox(height: 2),
+                          Row(
+                            children: [
+                              Icon(
+                                f.unlimitedTime
+                                    ? Icons.all_inclusive
+                                    : Icons.hourglass_bottom_rounded,
+                                size: 13,
+                                color: subtitleColor,
+                              ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  expiryLine,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                        color: subtitleColor,
+                                        fontSize: 11.5,
+                                      ),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
-                    ],
-                  ),
-                ),
-                Builder(
-                  builder: (btnCtx) => IconButton(
-                    tooltip: 'More actions',
-                    visualDensity: VisualDensity.compact,
-                    icon: Icon(
-                      Icons.more_vert_rounded,
-                      size: 19,
-                      color: cs.onSurfaceVariant,
                     ),
-                    onPressed: () {
-                      final box = btnCtx.findRenderObject() as RenderBox?;
-                      final pos = box != null
-                          ? box.localToGlobal(
-                              Offset(box.size.width, box.size.height),
-                            )
-                          : Offset.zero;
-                      widget.onSecondaryTap(pos);
-                    },
-                  ),
+                    Builder(
+                      builder: (btnCtx) => IconButton(
+                        tooltip: 'More actions',
+                        visualDensity: VisualDensity.compact,
+                        icon: Icon(
+                          Icons.more_vert_rounded,
+                          size: 19,
+                          color: subtitleColor,
+                        ),
+                        onPressed: () {
+                          final box = btnCtx.findRenderObject() as RenderBox?;
+                          final pos = box != null
+                              ? box.localToGlobal(
+                                  Offset(box.size.width, box.size.height),
+                                )
+                              : Offset.zero;
+                          widget.onSecondaryTap(pos);
+                        },
+                      ),
+                    ),
+                  ],
                 ),
+                if (widget.download != null) ...[
+                  const SizedBox(height: 8),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: WavyLinearProgressIndicator(
+                      value: widget.download!.fraction,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

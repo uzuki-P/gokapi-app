@@ -64,7 +64,9 @@ class AppController extends ChangeNotifier {
   final Map<String, FilePreview> _smallPreviews = {};
   final Map<String, FilePreview> _largePreviews = {};
   final Map<String, TransferProgress> activeDownloads = {};
-  TransferProgress? activeUpload;
+  final List<TransferProgress> activeUploads = [];
+  String? lastNotice;
+  int noticeRevision = 0;
 
   Future<void> init({List<String> initialFilePaths = const []}) async {
     if (initialized) return;
@@ -201,13 +203,19 @@ class AppController extends ChangeNotifier {
   }
 
   Map<FileCategory, int> get categoryCounts {
+    final q = searchQuery.trim().toLowerCase();
+    final matching = q.isEmpty
+        ? files
+        : files.where((f) => f.name.toLowerCase().contains(q));
     final counts = <FileCategory, int>{
       for (final c in FileCategory.values) c: 0,
     };
-    counts[FileCategory.all] = files.length;
-    for (final f in files) {
+    var total = 0;
+    for (final f in matching) {
+      total++;
       counts[f.category] = (counts[f.category] ?? 0) + 1;
     }
+    counts[FileCategory.all] = total;
     return counts;
   }
 
@@ -247,6 +255,21 @@ class AppController extends ChangeNotifier {
   void clearMultiSelect() {
     if (multiSelectedIds.isEmpty) return;
     multiSelectedIds.clear();
+    notifyListeners();
+  }
+
+  void selectAllVisible() {
+    final visible = filteredFiles;
+    if (visible.isEmpty) return;
+    multiSelectedIds
+      ..clear()
+      ..addAll(visible.map((f) => f.id));
+    notifyListeners();
+  }
+
+  void postNotice(String message) {
+    lastNotice = message;
+    noticeRevision++;
     notifyListeners();
   }
 
@@ -424,16 +447,17 @@ class AppController extends ChangeNotifier {
     }
     final limits = await client.uploadLimits(creds);
     final uploaded = <GokapiFile>[];
-    try {
-      for (final f in localFiles) {
-        final name = f.uri.pathSegments.last;
-        final size = await f.length();
-        activeUpload = TransferProgress(
-          label: name,
-          doneBytes: 0,
-          totalBytes: size,
-        );
-        notifyListeners();
+    for (final f in localFiles) {
+      final name = f.uri.pathSegments.last;
+      final size = await f.length();
+      var entry = TransferProgress(
+        label: name,
+        doneBytes: 0,
+        totalBytes: size,
+      );
+      activeUploads.add(entry);
+      notifyListeners();
+      try {
         final result = await client.upload(
           creds: creds,
           sourceFile: f,
@@ -441,23 +465,27 @@ class AppController extends ChangeNotifier {
           options: options,
           limits: limits,
           onProgress: (sent, total) {
-            activeUpload = TransferProgress(
-              label: name,
-              doneBytes: sent,
-              totalBytes: total,
-            );
-            notifyListeners();
+            final idx = activeUploads.indexOf(entry);
+            if (idx >= 0) {
+              entry = TransferProgress(
+                label: name,
+                doneBytes: sent,
+                totalBytes: total,
+              );
+              activeUploads[idx] = entry;
+              notifyListeners();
+            }
           },
         );
         _notifier.markSeen(result.id);
         uploaded.add(result);
+      } finally {
+        activeUploads.remove(entry);
+        notifyListeners();
       }
-      await refreshFiles(silent: true);
-      return uploaded;
-    } finally {
-      activeUpload = null;
-      notifyListeners();
     }
+    await refreshFiles(silent: true);
+    return uploaded;
   }
 
   void enqueueIncomingUploadFiles(List<String> paths) {
