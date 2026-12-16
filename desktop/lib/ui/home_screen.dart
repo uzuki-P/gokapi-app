@@ -107,14 +107,11 @@ class _HomeScreenState extends State<HomeScreen> {
         return;
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Saved ${file.name} to Downloads/Gokapi'),
-          action: SnackBarAction(
-            label: 'Open',
-            onPressed: () => ctrl.openFile(saved),
-          ),
-        ),
+      await showDownloadedDialog(
+        context: context,
+        controller: ctrl,
+        file: file,
+        savedFile: saved,
       );
     } catch (e) {
       if (mounted) {

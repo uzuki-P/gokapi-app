@@ -77,7 +77,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       await widget.controller.saveCredentials(creds);
       if (!mounted) return;
       setState(() {
-        _statusMessage = 'Saved server credentials.';
+        _statusMessage = 'Saved server settings.';
         _statusIsError = false;
       });
     } catch (e) {
@@ -125,18 +125,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _pastePairingLink() async {
     final linkController = TextEditingController();
+    final clip = await Clipboard.getData(Clipboard.kTextPlain);
+    if (clip?.text != null && clip!.text!.contains('/pair#')) {
+      linkController.text = clip.text!.trim();
+    }
+    if (!mounted) {
+      linkController.dispose();
+      return;
+    }
     final pasted = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Paste pairing link'),
-        content: TextField(
-          controller: linkController,
-          autofocus: true,
-          minLines: 2,
-          maxLines: 4,
-          decoration: const InputDecoration(
-            hintText: 'https://files.example.ts.net/pair#...',
-            border: OutlineInputBorder(),
+        content: SizedBox(
+          width: 420,
+          child: TextField(
+            controller: linkController,
+            autofocus: true,
+            minLines: 2,
+            maxLines: 4,
+            decoration: InputDecoration(
+              hintText: 'https://files.example.ts.net/pair#...',
+              filled: true,
+              fillColor: Theme.of(ctx).colorScheme.surfaceContainerHighest,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide.none,
+              ),
+            ),
           ),
         ),
         actions: [
@@ -146,7 +162,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, linkController.text),
-            child: const Text('Apply'),
+            child: const Text('Pair device'),
           ),
         ],
       ),
@@ -159,8 +175,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _urlController.text = parsed.credentials.serverUrl;
         _keyController.text = parsed.credentials.apiKey;
         _relay = parsed.credentials.relay;
-        _statusMessage =
-            'Paired for "${parsed.device}". Testing connection...';
+        _statusMessage = 'Paired for "${parsed.device}". Checking connection...';
         _statusIsError = false;
       });
       await _testAndSave();
@@ -170,6 +185,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _statusIsError = true;
       });
     }
+  }
+
+  InputDecoration _fieldDecoration(
+    ColorScheme cs, {
+    required String label,
+    String? hint,
+    String? helper,
+    Widget? suffix,
+  }) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      helperText: helper,
+      helperMaxLines: 2,
+      filled: true,
+      fillColor: cs.surfaceContainerHigh,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: cs.primary, width: 1.5),
+      ),
+      suffixIcon: suffix,
+    );
   }
 
   @override
@@ -198,46 +239,65 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const GroupLabel('Server'),
                 Material(
                   color: cs.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: BorderRadius.circular(28),
                   child: Padding(
                     padding: const EdgeInsets.all(20),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          'Connect over Tailscale, or pair for remote relay access.',
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodySmall
-                              ?.copyWith(color: cs.onSurfaceVariant),
+                        Row(
+                          children: [
+                            SettingsIconBadge(
+                              icon: Icons.cloud_outlined,
+                              color: cs.primary,
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Gokapi connection',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(fontWeight: FontWeight.w700),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Connect over Tailscale, or pair for remote relay access.',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall
+                                        ?.copyWith(color: cs.onSurfaceVariant),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 18),
                         TextField(
                           controller: _urlController,
-                          decoration: InputDecoration(
-                            labelText: 'Server URL',
-                            hintText: 'https://files.example.ts.net',
-                            filled: true,
-                            fillColor: cs.surfaceContainerHigh,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: BorderSide.none,
-                            ),
+                          enabled: !_testing,
+                          decoration: _fieldDecoration(
+                            cs,
+                            label: 'Server URL',
+                            hint: 'https://files.example.ts.net',
                           ),
                         ),
                         const SizedBox(height: 12),
                         TextField(
                           controller: _keyController,
+                          enabled: !_testing,
                           obscureText: !_showApiKey,
-                          decoration: InputDecoration(
-                            labelText: 'API key',
-                            filled: true,
-                            fillColor: cs.surfaceContainerHigh,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: BorderSide.none,
-                            ),
-                            suffixIcon: IconButton(
+                          decoration: _fieldDecoration(
+                            cs,
+                            label: 'API key',
+                            helper: Platform.isWindows
+                                ? 'Encrypted for your Windows account. Test connection also saves.'
+                                : 'Stored in a file only your user can read. Test connection also saves.',
+                            suffix: IconButton(
                               tooltip: _showApiKey ? 'Hide key' : 'Show key',
                               icon: Icon(
                                 _showApiKey
@@ -250,75 +310,174 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ),
                           ),
                         ),
-                        if (_relay != null) ...[
-                          const SizedBox(height: 10),
-                          Chip(
-                            avatar: const Icon(Icons.cloud_done_outlined,
-                                size: 16),
-                            label: Text('Relay: ${hostOf(_relay!.url)}'),
-                            onDeleted: () => setState(() => _relay = null),
-                          ),
-                        ],
                         const SizedBox(height: 14),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            FilledButton(
-                              onPressed: _testing ? null : _testAndSave,
-                              child: Text(
-                                _testing ? 'Testing...' : 'Test connection',
-                              ),
+                        // Remote Access (Relay) sub-box matching KMP RemoteAccess
+                        Material(
+                          color: cs.surfaceContainer,
+                          borderRadius: BorderRadius.circular(18),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
                             ),
-                            FilledButton.tonal(
-                              onPressed: _testing ? null : _saveOnly,
-                              child: const Text('Save'),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed: _testing ? null : _pastePairingLink,
-                              icon: const Icon(Icons.qr_code_2, size: 18),
-                              label: const Text('Paste pairing link'),
-                            ),
-                            if (widget.controller.credentials != null)
-                              TextButton(
-                                style: TextButton.styleFrom(
-                                  foregroundColor: cs.error,
+                            child: Row(
+                              children: [
+                                Icon(
+                                  _relay != null
+                                      ? Icons.cloud_done_outlined
+                                      : Icons.qr_code_2_rounded,
+                                  size: 20,
+                                  color: _relay != null
+                                      ? cs.primary
+                                      : cs.onSurfaceVariant,
                                 ),
-                                onPressed: () async {
-                                  await widget.controller.disconnect();
-                                  setState(() {
-                                    _urlController.clear();
-                                    _keyController.clear();
-                                    _relay = null;
-                                    _statusMessage = 'Disconnected.';
-                                    _statusIsError = false;
-                                  });
-                                },
-                                child: const Text('Disconnect'),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Remote access (Relay)',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodyMedium
+                                            ?.copyWith(
+                                                fontWeight: FontWeight.w600),
+                                      ),
+                                      Text(
+                                        _relay != null
+                                            ? 'Active via ${hostOf(_relay!.url)}'
+                                            : 'Pair a link to reach Gokapi off Tailscale',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall
+                                            ?.copyWith(
+                                                color: cs.onSurfaceVariant),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                if (_relay != null)
+                                  TextButton(
+                                    onPressed: _testing
+                                        ? null
+                                        : () => setState(() => _relay = null),
+                                    child: const Text('Turn off'),
+                                  )
+                                else
+                                  FilledButton.tonal(
+                                    onPressed:
+                                        _testing ? null : _pastePairingLink,
+                                    child: const Text('Paste link'),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        // KMP button row: tonal Save + Expanded primary Test connection
+                        Row(
+                          children: [
+                            ExpressiveHoverScale(
+                              hoverScale: 0.96,
+                              pressScale: 0.92,
+                              child: SizedBox(
+                                height: 46,
+                                child: FilledButton.tonal(
+                                  onPressed: _testing ? null : _saveOnly,
+                                  child: const Text('Save'),
+                                ),
                               ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: ExpressiveHoverScale(
+                                hoverScale: 0.98,
+                                pressScale: 0.95,
+                                child: SizedBox(
+                                  height: 46,
+                                  child: FilledButton(
+                                    onPressed: _testing ? null : _testAndSave,
+                                    child: Text(
+                                      _testing
+                                          ? 'Checking...'
+                                          : 'Test connection',
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                           ],
                         ),
-                        const SizedBox(height: 10),
-                        Text(
-                          Platform.isWindows
-                              ? 'API key is encrypted with Windows DPAPI.'
-                              : 'API key is stored in an owner-only file (0600).',
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodySmall
-                              ?.copyWith(color: cs.onSurfaceVariant),
-                        ),
+                        if (_testing) ...[
+                          const SizedBox(height: 14),
+                          const WavyLinearProgressIndicator(),
+                        ],
                         if (_statusMessage != null) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            _statusMessage!,
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
-                                ?.copyWith(
-                                  color: _statusIsError ? cs.error : cs.primary,
-                                  fontWeight: FontWeight.w500,
-                                ),
+                          const SizedBox(height: 14),
+                          Material(
+                            color: _statusIsError
+                                ? cs.errorContainer
+                                : cs.secondaryContainer,
+                            borderRadius: BorderRadius.circular(16),
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    _statusIsError
+                                        ? Icons.error_outline_rounded
+                                        : Icons.check_circle_outline_rounded,
+                                    size: 20,
+                                    color: _statusIsError
+                                        ? cs.onErrorContainer
+                                        : cs.onSecondaryContainer,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      _statusMessage!,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            color: _statusIsError
+                                                ? cs.onErrorContainer
+                                                : cs.onSecondaryContainer,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (widget.controller.credentials != null) ...[
+                          const SizedBox(height: 10),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton.icon(
+                              style: TextButton.styleFrom(
+                                foregroundColor: cs.error,
+                              ),
+                              onPressed: () async {
+                                await widget.controller.disconnect();
+                                setState(() {
+                                  _urlController.clear();
+                                  _keyController.clear();
+                                  _relay = null;
+                                  _statusMessage = 'Disconnected.';
+                                  _statusIsError = false;
+                                });
+                              },
+                              icon: const Icon(Icons.logout_rounded, size: 18),
+                              label: const Text('Disconnect'),
+                            ),
                           ),
                         ],
                       ],
@@ -375,7 +534,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           child: Padding(
                             padding: const EdgeInsets.all(18),
                             child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 Text(
                                   'Enter your private ntfy topic URL. 15-minute polling stays on as a fallback.',
@@ -387,75 +546,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 const SizedBox(height: 12),
                                 TextField(
                                   controller: _ntfyController,
-                                  decoration: InputDecoration(
-                                    labelText: 'ntfy topic URL',
-                                    hintText: 'https://ntfy.example.ts.net/gokapi-uploads',
-                                    filled: true,
-                                    fillColor: cs.surfaceContainerHigh,
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                      borderSide: BorderSide.none,
-                                    ),
+                                  decoration: _fieldDecoration(
+                                    cs,
+                                    label: 'ntfy topic URL',
+                                    hint:
+                                        'https://ntfy.example.ts.net/gokapi-uploads',
                                   ),
-                                  onSubmitted: (v) => widget.controller
-                                      .updateSettings(
+                                  onSubmitted: (v) =>
+                                      widget.controller.updateSettings(
                                     s.copyWith(ntfyUrl: v.trim()),
                                   ),
                                 ),
-                                const SizedBox(height: 10),
-                                FilledButton.tonal(
-                                  onPressed: () => widget.controller
-                                      .updateSettings(
-                                    s.copyWith(
-                                      ntfyUrl: _ntfyController.text.trim(),
+                                const SizedBox(height: 12),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: FilledButton.tonal(
+                                    onPressed: () =>
+                                        widget.controller.updateSettings(
+                                      s.copyWith(
+                                        ntfyUrl: _ntfyController.text.trim(),
+                                      ),
                                     ),
+                                    child: const Text('Apply ntfy topic'),
                                   ),
-                                  child: const Text('Apply ntfy topic'),
                                 ),
                               ],
                             ),
                           ),
                         ),
                       ],
-                    ],
-                  )
-                : const SizedBox.shrink();
-
-            final explorerSection = Platform.isWindows
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const GroupLabel('Windows'),
-                      Material(
-                        color: cs.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(20),
-                        clipBehavior: Clip.antiAlias,
-                        child: SwitchListTile(
-                          secondary: const SettingsIconBadge(
-                            icon: Icons.folder_open_rounded,
-                            color: Color(0xFF1565C0),
-                          ),
-                          title: const Text(
-                            'Explorer right-click menu',
-                            style: TextStyle(fontWeight: FontWeight.w500),
-                          ),
-                          subtitle: const Text(
-                            'Add "Upload to Gokapi" to Explorer for files (turn off before uninstalling)',
-                          ),
-                          value: widget.controller.explorerMenuEnabled,
-                          onChanged: (v) async {
-                            try {
-                              await widget.controller.setExplorerMenuEnabled(v);
-                            } catch (e) {
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text(e.toString())),
-                                );
-                              }
-                            }
-                          },
-                        ),
-                      ),
                     ],
                   )
                 : const SizedBox.shrink();
@@ -512,33 +631,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: Padding(
                       padding: const EdgeInsets.all(16),
                       child: Wrap(
+                        alignment: WrapAlignment.center,
                         spacing: 10,
                         runSpacing: 10,
                         children: kSeedSwatchesHex.map((hex) {
                           final selected =
                               s.userSeedHex.toUpperCase() == hex.toUpperCase();
                           final color = parseHexColor(hex);
-                          return InkWell(
-                            borderRadius: BorderRadius.circular(20),
-                            onTap: () => widget.controller
-                                .updateSettings(s.copyWith(userSeedHex: hex)),
-                            child: Container(
-                              width: 34,
-                              height: 34,
-                              decoration: BoxDecoration(
-                                color: color,
-                                shape: BoxShape.circle,
-                                border: selected
-                                    ? Border.all(color: cs.onSurface, width: 2.5)
+                          return ExpressiveHoverScale(
+                            hoverScale: 0.92,
+                            pressScale: 0.86,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(24),
+                              onTap: () => widget.controller
+                                  .updateSettings(s.copyWith(userSeedHex: hex)),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 160),
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  color: color,
+                                  borderRadius: BorderRadius.circular(
+                                    selected ? 14 : 21,
+                                  ),
+                                  border: selected
+                                      ? Border.all(
+                                          color: cs.onSurface,
+                                          width: 2.5,
+                                        )
+                                      : null,
+                                ),
+                                child: selected
+                                    ? const Icon(
+                                        Icons.check_rounded,
+                                        size: 20,
+                                        color: Colors.white,
+                                      )
                                     : null,
                               ),
-                              child: selected
-                                  ? const Icon(
-                                      Icons.check,
-                                      size: 18,
-                                      color: Colors.white,
-                                    )
-                                  : null,
                             ),
                           );
                         }).toList(),
@@ -553,7 +683,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const GroupLabel('Uploads'),
-                // Segmented card 0: Default expiry + default allowed downloads
                 Material(
                   color: cs.surfaceContainerLow,
                   borderRadius: segmentBorderRadius(0, 2),
@@ -591,26 +720,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             FilteringTextInputFormatter.digitsOnly,
                           ],
                           onChanged: (_) => setState(() {}),
-                          decoration: InputDecoration(
-                            labelText: 'Default allowed downloads',
-                            helperText: '0 means unlimited',
-                            filled: true,
-                            fillColor: cs.surfaceContainerHigh,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: BorderSide.none,
-                            ),
-                            suffixIcon: limitChanged
-                                ? IconButton.filled(
-                                    tooltip: 'Save download limit',
-                                    icon: const Icon(Icons.check, size: 18),
-                                    onPressed: () {
-                                      widget.controller.updateSettings(
-                                        s.copyWith(
-                                          uploadDownloads: parsedLimit,
-                                        ),
-                                      );
-                                    },
+                          decoration: _fieldDecoration(
+                            cs,
+                            label: 'Default allowed downloads',
+                            helper: '0 means unlimited',
+                            suffix: limitChanged
+                                ? Padding(
+                                    padding: const EdgeInsets.only(right: 6),
+                                    child: IconButton.filled(
+                                      tooltip: 'Save download limit',
+                                      icon: const Icon(Icons.check, size: 18),
+                                      onPressed: () {
+                                        widget.controller.updateSettings(
+                                          s.copyWith(
+                                            uploadDownloads: parsedLimit,
+                                          ),
+                                        );
+                                      },
+                                    ),
                                   )
                                 : null,
                           ),
@@ -620,12 +747,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
                 const SizedBox(height: kSegmentGap),
-                // Segmented card 1: Auto copy upload link
                 Material(
                   color: cs.surfaceContainerLow,
                   borderRadius: segmentBorderRadius(1, 2),
                   clipBehavior: Clip.antiAlias,
                   child: SwitchListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 6,
+                    ),
                     secondary: const SettingsIconBadge(
                       icon: Icons.content_copy_rounded,
                       color: Color(0xFF3C7CAB),
@@ -643,76 +773,180 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             );
 
+            final desktopRowCount = Platform.isWindows ? 2 : 1;
+            final desktopSection = isDesktop
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const GroupLabel('Desktop'),
+                      Material(
+                        color: cs.surfaceContainerLow,
+                        borderRadius: segmentBorderRadius(0, desktopRowCount),
+                        clipBehavior: Clip.antiAlias,
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 6,
+                          ),
+                          leading: const SettingsIconBadge(
+                            icon: Icons.system_update_alt_rounded,
+                            color: Color(0xFF7B6A9E),
+                          ),
+                          title: const Text(
+                            'Keep running in the tray',
+                            style: TextStyle(fontWeight: FontWeight.w500),
+                          ),
+                          subtitle: Text(
+                            Platform.isWindows
+                                ? 'Closing hides to the tray and trims RAM (~0.2 MB). Quit from the tray menu.'
+                                : 'Closing hides to the tray. Quit from the tray menu.',
+                          ),
+                        ),
+                      ),
+                      if (Platform.isWindows) ...[
+                        const SizedBox(height: kSegmentGap),
+                        Material(
+                          color: cs.surfaceContainerLow,
+                          borderRadius: segmentBorderRadius(1, desktopRowCount),
+                          clipBehavior: Clip.antiAlias,
+                          child: SwitchListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 6,
+                            ),
+                            secondary: const SettingsIconBadge(
+                              icon: Icons.mouse_outlined,
+                              color: Color(0xFF3C7CAB),
+                            ),
+                            title: const Text(
+                              "Show in Explorer's right-click menu",
+                              style: TextStyle(fontWeight: FontWeight.w500),
+                            ),
+                            subtitle: const Text(
+                              'Upload to Gokapi under Show more options on Windows 11. Turn off before uninstalling.',
+                            ),
+                            value: widget.controller.explorerMenuEnabled,
+                            onChanged: (v) async {
+                              try {
+                                await widget.controller
+                                    .setExplorerMenuEnabled(v);
+                              } catch (e) {
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text(e.toString())),
+                                  );
+                                }
+                              }
+                            },
+                          ),
+                        ),
+                      ],
+                    ],
+                  )
+                : const SizedBox.shrink();
+
             return Scaffold(
               body: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                    child: Row(
-                      children: [
-                        IconButton.filledTonal(
-                          tooltip: 'Back (Esc)',
-                          onPressed: widget.onBack,
-                          icon: const Icon(Icons.arrow_back_rounded, size: 20),
-                        ),
-                        const SizedBox(width: 12),
-                        Text(
-                          'Settings',
-                          style: Theme.of(context)
-                              .textTheme
-                              .headlineMedium
-                              ?.copyWith(
-                                color: cs.primary,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.5,
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1240),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
+                        child: Row(
+                          children: [
+                            ExpressiveHoverScale(
+                              hoverScale: 0.94,
+                              pressScale: 0.88,
+                              child: IconButton.filledTonal(
+                                tooltip: 'Back (Esc)',
+                                onPressed: widget.onBack,
+                                icon: const Icon(Icons.arrow_back_rounded,
+                                    size: 20),
                               ),
+                            ),
+                            const SizedBox(width: 14),
+                            Text(
+                              'Settings',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .headlineMedium
+                                  ?.copyWith(
+                                    color: cs.primary,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.5,
+                                  ),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
                   Expanded(
-                    child: isWide
-                        ? SingleChildScrollView(
-                            padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Scrollbar(
+                      interactive: true,
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(24, 4, 24, 32),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: isWide ? 1240 : 760,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Expanded(
-                                  child: Column(
+                                if (isWide)
+                                  Row(
                                     crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
+                                        CrossAxisAlignment.start,
                                     children: [
-                                      serverSection,
-                                      notifySection,
-                                      explorerSection,
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            serverSection,
+                                            notifySection,
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 24),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            appearanceSection,
+                                            uploadsSection,
+                                            desktopSection,
+                                          ],
+                                        ),
+                                      ),
                                     ],
-                                  ),
-                                ),
-                                const SizedBox(width: 20),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      appearanceSection,
-                                      uploadsSection,
-                                    ],
-                                  ),
+                                  )
+                                else ...[
+                                  serverSection,
+                                  appearanceSection,
+                                  uploadsSection,
+                                  notifySection,
+                                  desktopSection,
+                                ],
+                                const SizedBox(height: 28),
+                                Text(
+                                  'Files - Gokapi Desktop (Flutter)',
+                                  textAlign: TextAlign.center,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelMedium
+                                      ?.copyWith(color: cs.onSurfaceVariant),
                                 ),
                               ],
                             ),
-                          )
-                        : ListView(
-                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
-                            children: [
-                              serverSection,
-                              appearanceSection,
-                              uploadsSection,
-                              notifySection,
-                              explorerSection,
-                            ],
                           ),
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               ),

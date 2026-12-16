@@ -8,6 +8,56 @@ import '../data/models.dart';
 import '../state/app_controller.dart';
 import 'expressive.dart';
 
+/// KMP-matching post-download dialog asking whether to open the downloaded file.
+Future<void> showDownloadedDialog({
+  required BuildContext context,
+  required AppController controller,
+  required GokapiFile file,
+  required File savedFile,
+}) {
+  final cs = Theme.of(context).colorScheme;
+  final savedName = savedFile.uri.pathSegments.last;
+  final renamed = savedName != file.name;
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      icon: Icon(Icons.check_circle_outline_rounded, size: 28, color: cs.primary),
+      title: Text(
+        'Downloaded ${file.name}',
+        textAlign: TextAlign.center,
+      ),
+      content: Text(
+        'Saved to Downloads/Gokapi${renamed ? ' as $savedName' : ''}. Open it now?',
+        textAlign: TextAlign.center,
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            Navigator.of(ctx).pop();
+            unawaited(controller.showInFolder(savedFile));
+          },
+          child: const Text('Show in folder'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('Close'),
+        ),
+        ExpressiveHoverScale(
+          hoverScale: 0.96,
+          pressScale: 0.92,
+          child: FilledButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              unawaited(controller.openFile(savedFile));
+            },
+            child: const Text('Open'),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class FileDetailsPane extends StatelessWidget {
   const FileDetailsPane({
     super.key,
@@ -242,16 +292,11 @@ class FileDetailsPane extends StatelessWidget {
         return;
       }
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Saved to ${saved.path}'),
-          action: (Platform.isLinux || Platform.isWindows)
-              ? SnackBarAction(
-                  label: 'Open',
-                  onPressed: () => controller.openFile(saved),
-                )
-              : null,
-        ),
+      await showDownloadedDialog(
+        context: context,
+        controller: controller,
+        file: file,
+        savedFile: saved,
       );
     } catch (e) {
       if (!context.mounted) return;

@@ -25,20 +25,29 @@ Future<void> main(List<String> args) async {
 
   final controller = AppController();
   await controller.init(initialFilePaths: fileArgs);
-  runApp(GokapiFlutterApp(controller: controller));
+  final startInSettings = args.contains('--settings');
+  runApp(GokapiFlutterApp(
+    controller: controller,
+    initialSettings: startInSettings,
+  ));
 }
 
 class GokapiFlutterApp extends StatefulWidget {
-  const GokapiFlutterApp({super.key, required this.controller});
+  const GokapiFlutterApp({
+    super.key,
+    required this.controller,
+    this.initialSettings = false,
+  });
 
   final AppController controller;
+  final bool initialSettings;
 
   @override
   State<GokapiFlutterApp> createState() => _GokapiFlutterAppState();
 }
 
 class _GokapiFlutterAppState extends State<GokapiFlutterApp> {
-  bool _showSettings = false;
+  late bool _showSettings = widget.initialSettings;
 
   @override
   Widget build(BuildContext context) {
