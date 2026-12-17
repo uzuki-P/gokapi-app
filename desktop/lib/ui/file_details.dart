@@ -161,14 +161,22 @@ class FileDetailsPane extends StatelessWidget {
         ],
         const SizedBox(height: 18),
         if (download != null) ...[
-          WavyLinearProgressIndicator(value: download.fraction),
-          const SizedBox(height: 6),
-          Text(
-            'Downloading ${formatBytes(download.doneBytes)} / ${formatBytes(download.totalBytes)}',
-            style: Theme.of(context)
-                .textTheme
-                .bodySmall
-                ?.copyWith(color: cs.onSurfaceVariant),
+          ValueListenableBuilder(
+            valueListenable: download,
+            builder: (context, progress, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                WavyLinearProgressIndicator(value: progress.fraction),
+                const SizedBox(height: 6),
+                Text(
+                  'Downloading ${formatBytes(progress.doneBytes)} / ${formatBytes(progress.totalBytes)}',
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(color: cs.onSurfaceVariant),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 14),
         ],

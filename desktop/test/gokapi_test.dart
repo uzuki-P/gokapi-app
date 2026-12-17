@@ -12,6 +12,48 @@ import 'package:gokapi_desktop/data/settings_store.dart';
 import 'package:gokapi_desktop/data/single_instance.dart';
 
 void main() {
+  test(
+    'large downloads bound progress updates and report final bytes',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      const size = 16 * 1024 * 1024;
+      server.listen((req) async {
+        req.response.contentLength = size;
+        final block = Uint8List(65536);
+        for (var i = 0; i < size; i += block.length) {
+          req.response.add(block);
+          await req.response.flush();
+        }
+        await req.response.close();
+      });
+      final tmp = await Directory.systemTemp.createTemp('gokapi_progress_');
+      addTearDown(() => tmp.delete(recursive: true));
+      final client = GokapiClient();
+      addTearDown(client.close);
+      final updates = <int>[];
+      final timer = Stopwatch()..start();
+      await client.download(
+        creds: ServerCredentials(
+          serverUrl: 'http://127.0.0.1:${server.port}',
+          apiKey: 'test-key',
+        ),
+        file: GokapiFile.fromJson({
+          'Id': 'f1',
+          'Name': 'large.bin',
+          'SizeBytes': size,
+        }),
+        targetPath: '${tmp.path}/large.bin',
+        onProgress: (copied, total) => updates.add(copied),
+      );
+      expect(updates.last, size);
+      expect(
+        updates.length,
+        lessThanOrEqualTo(timer.elapsedMilliseconds ~/ 100 + 1),
+      );
+    },
+  );
+
   test('normalizeServerUrl and thumbsUrl', () {
     expect(
       normalizeServerUrl('https://files.ts.example.com/'),

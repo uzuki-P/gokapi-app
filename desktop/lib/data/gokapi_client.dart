@@ -328,12 +328,17 @@ class GokapiClient {
       final total = resp.contentLength >= 0 ? resp.contentLength : file.sizeBytes;
       final sink = partial.openWrite();
       var copied = 0;
+      final progressTimer = Stopwatch()..start();
       try {
-        await for (final chunk in resp) {
-          sink.add(chunk);
+        // Let disk writes apply backpressure to the network stream.
+        await sink.addStream(resp.map((chunk) {
           copied += chunk.length;
-          onProgress?.call(copied, total);
-        }
+          if (copied != total && progressTimer.elapsedMilliseconds >= 100) {
+            progressTimer.reset();
+            onProgress?.call(copied, total);
+          }
+          return chunk;
+        }));
         await sink.flush();
       } finally {
         await sink.close();
@@ -345,6 +350,7 @@ class GokapiClient {
         await target.delete();
       }
       await partial.rename(targetPath);
+      onProgress?.call(copied, total);
     } finally {
       if (await partial.exists()) {
         try {

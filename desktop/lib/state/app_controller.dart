@@ -63,7 +63,7 @@ class AppController extends ChangeNotifier {
 
   final Map<String, FilePreview> _smallPreviews = {};
   final Map<String, FilePreview> _largePreviews = {};
-  final Map<String, TransferProgress> activeDownloads = {};
+  final Map<String, ValueNotifier<TransferProgress>> activeDownloads = {};
   final List<TransferProgress> activeUploads = [];
   String? lastNotice;
   int noticeRevision = 0;
@@ -377,11 +377,12 @@ class AppController extends ChangeNotifier {
     final dir = _downloadsDir ?? await _resolveDownloadsDir();
     final targetPath =
         '${dir.path}${Platform.pathSeparator}${safeFilename(file.name)}';
-    activeDownloads[file.id] = TransferProgress(
+    final progress = ValueNotifier(TransferProgress(
       label: file.name,
       doneBytes: 0,
       totalBytes: file.sizeBytes,
-    );
+    ));
+    activeDownloads[file.id] = progress;
     notifyListeners();
 
     try {
@@ -390,18 +391,20 @@ class AppController extends ChangeNotifier {
         file: file,
         targetPath: targetPath,
         onProgress: (copied, total) {
-          activeDownloads[file.id] = TransferProgress(
+          progress.value = TransferProgress(
             label: file.name,
             doneBytes: copied,
             totalBytes: total,
           );
-          notifyListeners();
         },
       );
       return File(targetPath);
     } finally {
-      activeDownloads.remove(file.id);
-      notifyListeners();
+      if (activeDownloads[file.id] == progress) {
+        activeDownloads.remove(file.id);
+        notifyListeners();
+      }
+      progress.dispose();
     }
   }
 

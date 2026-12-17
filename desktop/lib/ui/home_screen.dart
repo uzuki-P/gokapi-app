@@ -1077,7 +1077,7 @@ class _FileRowCard extends StatefulWidget {
 
   final GokapiFile file;
   final FilePreview? preview;
-  final TransferProgress? download;
+  final ValueNotifier<TransferProgress>? download;
   final BorderRadius borderRadius;
   final bool highlighted;
   final bool multiChecked;
@@ -1235,8 +1235,11 @@ class _FileRowCardState extends State<_FileRowCard> {
                   const SizedBox(height: 8),
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
-                    child: WavyLinearProgressIndicator(
-                      value: widget.download!.fraction,
+                    child: ValueListenableBuilder(
+                      valueListenable: widget.download!,
+                      builder: (_, progress, _) => WavyLinearProgressIndicator(
+                        value: progress.fraction,
+                      ),
                     ),
                   ),
                 ],
