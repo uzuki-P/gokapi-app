@@ -209,6 +209,7 @@ class _UploadDialogState extends State<_UploadDialog> {
               ),
               const SizedBox(height: 8),
               ConnectedChoiceRow<int>(
+                containerColor: cs.surfaceContainerHighest,
                 options: const [
                   ChoiceOption(value: 1, label: '1d'),
                   ChoiceOption(value: 7, label: '7d'),
@@ -228,6 +229,7 @@ class _UploadDialogState extends State<_UploadDialog> {
               ),
               const SizedBox(height: 8),
               ConnectedChoiceRow<int>(
+                containerColor: cs.surfaceContainerHighest,
                 options: const [
                   ChoiceOption(value: 0, label: 'Unlimited'),
                   ChoiceOption(value: 1, label: '1'),
