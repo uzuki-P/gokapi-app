@@ -43,8 +43,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.ripple
@@ -72,7 +70,7 @@ import com.uzukip.gokapi.ui.components.MorphingBadge
 import com.uzukip.gokapi.ui.components.SegmentedGroup
 import com.uzukip.gokapi.ui.components.ThemedTextField
 import com.uzukip.gokapi.ui.components.TwoPaneMinWidth
-import com.uzukip.gokapi.ui.components.pressScale
+import com.uzukip.gokapi.ui.components.buttonFeedback
 import com.uzukip.gokapi.ui.components.rememberCollapsingBar
 import com.uzukip.gokapi.ui.components.segmentCorners
 import com.uzukip.gokapi.ui.settings.GroupLabel
@@ -167,7 +165,10 @@ internal fun SettingsScreen(container: DesktopContainer, keys: KeyActions, trayA
                                 enter = scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
                                 exit = scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
                             ) {
+                                val interaction = remember { MutableInteractionSource() }
                                 FilledIconButton(
+                                    interactionSource = interaction,
+                                    modifier = Modifier.buttonFeedback(interaction),
                                     onClick = { pending?.let { value -> scope.launch { container.settings.update { it.copy(uploadDownloads = value) } } } },
                                     shapes = IconButtonDefaults.shapes(),
                                 ) { MciIcon("check", 22.dp, LocalContentColor.current, contentDescription = "Save download limit") }
@@ -183,7 +184,7 @@ internal fun SettingsScreen(container: DesktopContainer, keys: KeyActions, trayA
                 subtitle = "When an upload finishes",
                 onClick = { scope.launch { container.settings.update { it.copy(autoCopyLink = !it.autoCopyLink) } } },
                 trailing = {
-                    Switch(
+                    FeedbackSwitch(
                         checked = settings.autoCopyLink,
                         onCheckedChange = { value -> scope.launch { container.settings.update { it.copy(autoCopyLink = value) } } },
                     )
@@ -208,7 +209,7 @@ internal fun SettingsScreen(container: DesktopContainer, keys: KeyActions, trayA
                     else "No system tray found, so closing the window quits.",
                 onClick = { scope.launch { container.settings.update { it.copy(closeToTray = !it.closeToTray) } } },
                 trailing = {
-                    Switch(
+                    FeedbackSwitch(
                         checked = settings.closeToTray,
                         onCheckedChange = { value -> scope.launch { container.settings.update { it.copy(closeToTray = value) } } },
                     )
@@ -222,7 +223,7 @@ internal fun SettingsScreen(container: DesktopContainer, keys: KeyActions, trayA
                     subtitle = "Upload to Gokapi, under Show more options on Windows 11. Turn off before uninstalling.",
                     onClick = { scope.launch { container.settings.update { it.copy(explorerMenu = !it.explorerMenu) } } },
                     trailing = {
-                        Switch(
+                        FeedbackSwitch(
                             checked = settings.explorerMenu,
                             onCheckedChange = { value -> scope.launch { container.settings.update { it.copy(explorerMenu = value) } } },
                         )
@@ -290,8 +291,7 @@ private fun SwatchGrid(selectedHex: String, onPick: (String) -> Unit, modifier: 
                 color = parseSeedColor(hex),
                 size = 48.dp,
                 modifier = Modifier
-                    .pointerHoverIcon(PointerIcon.Hand)
-                    .pressScale(interaction, pressedScale = 0.88f)
+                    .buttonFeedback(interaction, pressedScale = 0.88f)
                     .clickable(interaction, ripple(bounded = false, radius = 27.dp)) { onPick(hex) }
                     .semantics { contentDescription = "Seed color $hex" },
             ) {
@@ -309,3 +309,14 @@ private fun SwatchGrid(selectedHex: String, onPick: (String) -> Unit, modifier: 
 
 /** Widest the two settings columns grow together. */
 private val WideSettingsMaxWidth = 1240.dp
+
+@Composable
+private fun FeedbackSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        interactionSource = interaction,
+        modifier = Modifier.buttonFeedback(interaction),
+    )
+}

@@ -1,5 +1,6 @@
 package com.uzukip.gokapi.ui.components
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,10 +14,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
@@ -48,7 +48,9 @@ fun <T> ConnectedChoices(
     ) {
         options.forEachIndexed { index, option ->
             val checked = option.value == selected
+            val interaction = remember { MutableInteractionSource() }
             ToggleButton(
+                interactionSource = interaction,
                 checked = checked,
                 onCheckedChange = { onSelect(option.value) },
                 enabled = enabled,
@@ -60,7 +62,7 @@ fun <T> ConnectedChoices(
                 },
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = if (tall) 10.dp else 0.dp),
                 modifier = Modifier
-                    .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
+                    .buttonFeedback(interaction, enabled)
                     .weight(1f)
                     .height(if (tall) 72.dp else 48.dp),
             ) {

@@ -47,8 +47,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -68,6 +66,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumExtendedFloatingActionButton
 import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -120,6 +119,7 @@ import com.uzukip.gokapi.data.server.GokapiFile
 import com.uzukip.gokapi.data.server.formatBytes
 import com.uzukip.gokapi.desktop.platform.DesktopShell
 import com.uzukip.gokapi.desktop.platform.DragPress
+import com.uzukip.gokapi.ui.components.buttonFeedback
 import com.uzukip.gokapi.ui.components.BouncyButton
 import com.uzukip.gokapi.ui.components.BouncyIconButton
 import com.uzukip.gokapi.ui.components.BouncyTextButton
@@ -431,8 +431,10 @@ internal fun FilesScreen(
                 exit = scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 24.dp + if (wide) paneWidth + 24.dp else 0.dp, bottom = 24.dp),
             ) {
+                val interaction = remember { MutableInteractionSource() }
                 MediumExtendedFloatingActionButton(
-                    modifier = Modifier.pointerHoverIcon(PointerIcon.Hand),
+                    interactionSource = interaction,
+                    modifier = Modifier.buttonFeedback(interaction),
                     text = { Text("Upload") },
                     icon = { MciIcon("upload", 28.dp, LocalContentColor.current) },
                     onClick = { pickUploads() },
@@ -456,7 +458,19 @@ internal fun FilesScreen(
             SnackbarHost(
                 snackbar,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp + if (wide) paneWidth + 24.dp else 0.dp, bottom = 112.dp).widthIn(max = 600.dp),
-            )
+            ) { data ->
+                val action = data.visuals.actionLabel
+                Snackbar(
+                    action = action?.let { label ->
+                        {
+                            BouncyTextButton(
+                                onClick = data::performAction,
+                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.inversePrimary),
+                            ) { Text(label) }
+                        }
+                    },
+                ) { Text(data.visuals.message) }
+            }
 
             AnimatedVisibility(
                 visible = dragging,
@@ -622,14 +636,27 @@ private fun HomeHeader(server: String, count: Int, loading: Boolean, onRefresh: 
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        ActionTooltip("Refresh (F5)", !loading) {
-            FilledTonalIconButton(onClick = onRefresh, enabled = !loading, shapes = IconButtonDefaults.shapes(), modifier = Modifier.height(48.dp)) {
+        ActionTooltip("Refresh (F5)") {
+            val interaction = remember { MutableInteractionSource() }
+            FilledTonalIconButton(
+                onClick = onRefresh,
+                interactionSource = interaction,
+                enabled = !loading,
+                shapes = IconButtonDefaults.shapes(),
+                modifier = Modifier.height(48.dp).buttonFeedback(interaction, !loading),
+            ) {
                 if (loading) LoadingIndicator(Modifier.size(28.dp), color = LocalContentColor.current)
                 else MciIcon("refresh", 24.dp, LocalContentColor.current, contentDescription = "Refresh (F5)")
             }
         }
         ActionTooltip("Settings") {
-            FilledTonalIconButton(onClick = onOpenSettings, shapes = IconButtonDefaults.shapes(), modifier = Modifier.height(48.dp)) {
+            val interaction = remember { MutableInteractionSource() }
+            FilledTonalIconButton(
+                onClick = onOpenSettings,
+                interactionSource = interaction,
+                shapes = IconButtonDefaults.shapes(),
+                modifier = Modifier.height(48.dp).buttonFeedback(interaction),
+            ) {
                 MciIcon("cog-outline", 24.dp, LocalContentColor.current, contentDescription = "Settings")
             }
         }
@@ -650,14 +677,16 @@ private fun FilterRow(selected: String, counts: Map<String, Int>, onSelect: (Str
     ) {
         FileGroups.forEach { option ->
             val checked = selected == option.type
+            val interaction = remember { MutableInteractionSource() }
             TonalToggleButton(
+                interactionSource = interaction,
                 checked = checked,
                 onCheckedChange = { onSelect(option.type) },
                 shapes = ToggleButtonDefaults.shapesFor(40.dp),
                 colors = fileGroupToggleColors(option),
                 elevation = null,
                 contentPadding = PaddingValues(start = 12.dp, end = 16.dp),
-                modifier = Modifier.height(40.dp).pointerHoverIcon(PointerIcon.Hand),
+                modifier = Modifier.height(40.dp).buttonFeedback(interaction),
             ) {
                 MciIcon(option.glyph, 18.dp, if (checked) LocalContentColor.current else option.color?.let { groupAccent(it) } ?: LocalContentColor.current)
                 Text(
@@ -719,14 +748,16 @@ private fun SelectionBar(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            val interaction = remember { MutableInteractionSource() }
             TonalToggleButton(
+                interactionSource = interaction,
                 checked = allChecked,
                 onCheckedChange = onToggleAll,
                 enabled = batchSize == 0,
                 shapes = ToggleButtonDefaults.shapesFor(40.dp),
                 elevation = null,
                 contentPadding = PaddingValues(start = 12.dp, end = 16.dp),
-                modifier = Modifier.height(40.dp).pointerHoverIcon(PointerIcon.Hand),
+                modifier = Modifier.height(40.dp).buttonFeedback(interaction, batchSize == 0),
             ) {
                 MciIcon(if (allChecked) "checkbox-multiple-marked-outline" else "checkbox-multiple-outline", 18.dp, LocalContentColor.current)
                 Text(
@@ -762,7 +793,7 @@ private fun SelectionToolbar(downloading: Boolean, onSave: () -> Unit, onCopyLin
 /** Icon button whose label shows as a tooltip on hover. */
 @Composable
 private fun ToolbarAction(glyph: String, label: String, tint: androidx.compose.ui.graphics.Color, enabled: Boolean = true, onClick: () -> Unit) {
-    ActionTooltip(label, enabled) {
+    ActionTooltip(label) {
         BouncyIconButton(onClick = onClick, enabled = enabled) {
             MciIcon(glyph, 24.dp, tint, contentDescription = label)
         }
@@ -770,9 +801,8 @@ private fun ToolbarAction(glyph: String, label: String, tint: androidx.compose.u
 }
 
 @Composable
-private fun ActionTooltip(label: String, enabled: Boolean = true, content: @Composable () -> Unit) {
+private fun ActionTooltip(label: String, content: @Composable () -> Unit) {
     TooltipBox(
-        modifier = Modifier.pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default),
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
         tooltip = { PlainTooltip { Text(label) } },
         state = rememberTooltipState(),
@@ -884,7 +914,6 @@ private fun FileRow(
         Box(
             modifier
                 .hoverable(hover, enabled)
-                .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
                 .onPointerEvent(PointerEventType.Press) { event ->
                     if (enabled && event.buttons.isSecondaryPressed) {
                         val position = event.changes.first().position
@@ -980,7 +1009,10 @@ private fun FileRow(
 @Composable
 private fun MenuEntry(glyph: String, label: String, destructive: Boolean = false, onClick: () -> Unit) {
     val tint = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    val interaction = remember { MutableInteractionSource() }
     DropdownMenuItem(
+        interactionSource = interaction,
+        modifier = Modifier.buttonFeedback(interaction, pressedScale = 0.98f),
         text = { Text(label, color = tint, style = MaterialTheme.typography.bodyLarge) },
         leadingIcon = { MciIcon(glyph, 20.dp, tint) },
         onClick = onClick,

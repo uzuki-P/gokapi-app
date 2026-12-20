@@ -25,9 +25,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 
 /**
- * App-wide pressables. Buttons use the M3 Expressive press morph (the
- * container squares off while held, driven by the expressive motion scheme);
- * surfaces keep the shared press spring from [pressScale].
+ * Buttons and surfaces use [buttonFeedback] for hover and press motion.
+ * Buttons also morph their shape using the Material 3 Expressive motion scheme.
  */
 @Composable
 fun BouncySurface(
@@ -43,7 +42,7 @@ fun BouncySurface(
     val source = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
-        modifier = modifier.pressScale(source),
+        modifier = modifier.buttonFeedback(source, enabled),
         enabled = enabled,
         shape = shape,
         color = color,
@@ -62,10 +61,12 @@ fun BouncyIconButton(
     enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    val source = remember { MutableInteractionSource() }
     IconButton(
+        interactionSource = source,
         onClick = onClick,
         shapes = IconButtonDefaults.shapes(),
-        modifier = modifier,
+        modifier = modifier.buttonFeedback(source, enabled),
         enabled = enabled,
         content = content,
     )
@@ -81,10 +82,12 @@ fun BouncyButton(
     height: Dp = ButtonDefaults.MinHeight,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val source = remember { MutableInteractionSource() }
     Button(
+        interactionSource = source,
         onClick = onClick,
         shapes = ButtonDefaults.shapesFor(height),
-        modifier = modifier,
+        modifier = modifier.buttonFeedback(source, enabled),
         enabled = enabled,
         colors = colors,
         contentPadding = ButtonDefaults.contentPaddingFor(height),
@@ -103,10 +106,12 @@ fun BouncyTonalButton(
     height: Dp = ButtonDefaults.MinHeight,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val source = remember { MutableInteractionSource() }
     FilledTonalButton(
+        interactionSource = source,
         onClick = onClick,
         shapes = ButtonDefaults.shapesFor(height),
-        modifier = modifier,
+        modifier = modifier.buttonFeedback(source, enabled),
         enabled = enabled,
         colors = colors,
         contentPadding = ButtonDefaults.contentPaddingFor(height),
@@ -125,10 +130,12 @@ fun BouncyOutlinedButton(
     height: Dp = ButtonDefaults.MinHeight,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val source = remember { MutableInteractionSource() }
     OutlinedButton(
+        interactionSource = source,
         onClick = onClick,
         shapes = ButtonDefaults.shapesFor(height),
-        modifier = modifier,
+        modifier = modifier.buttonFeedback(source, enabled),
         enabled = enabled,
         colors = colors,
         contentPadding = ButtonDefaults.contentPaddingFor(height),
@@ -147,10 +154,12 @@ fun BouncyTextButton(
     contentPadding: PaddingValues = ButtonDefaults.TextButtonContentPadding,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val source = remember { MutableInteractionSource() }
     TextButton(
+        interactionSource = source,
         onClick = onClick,
         shapes = ButtonDefaults.shapes(),
-        modifier = modifier,
+        modifier = modifier.buttonFeedback(source, enabled),
         enabled = enabled,
         colors = colors,
         contentPadding = contentPadding,
