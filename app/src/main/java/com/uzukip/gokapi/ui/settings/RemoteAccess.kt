@@ -49,8 +49,10 @@ fun RemoteAccess(
     onCancel: () -> Unit,
     onTurnOff: () -> Unit,
     onScan: (() -> Unit)? = null,
+    onDraftChange: ((Boolean) -> Unit)? = null,
 ) {
     var link by remember { mutableStateOf("") }
+    if (onDraftChange != null) androidx.compose.runtime.SideEffect { onDraftChange(link.isNotBlank()) }
     LaunchedEffect(pending) { if (pending != null) link = "" }
     if (pending != null) {
         Surface(

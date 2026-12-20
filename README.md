@@ -1,8 +1,9 @@
 # Files - Gokapi
 
-A monorepo client for your private Gokapi server:
-- **`app/` (`Files - Gokapi`)**: Native Kotlin and Jetpack Compose Android client (Material 3 Expressive).
-- **`desktop/` (`Files - Gokapi Desktop`)**: Native **Flutter** desktop client for Linux and Windows (Material 3, low-RAM system tray, background ntfy/polling notifications, and Windows EXE builds on GitHub Actions).
+A native Kotlin and Jetpack Compose client for your private Gokapi server,
+shipping as **Files - Gokapi** on Android and **Files - Gokapi Desktop** on
+Linux and Windows. Both apps share the Gokapi client and Material 3 Expressive
+UI components.
 
 ## Screenshots
 
@@ -129,7 +130,15 @@ The desktop client lives in `desktop/` and runs as **Files - Gokapi Desktop**.
 
 - **System tray**: Closing the window hides it to the tray when a tray icon is
   available (StatusNotifierItem over D-Bus on Linux, AWT SystemTray on Windows)
-  and the tray setting is enabled. Use **Quit** in the tray menu to exit.
+  and the tray setting is enabled. After three seconds the app releases the
+  file browser window. Transfers and notifications continue. Unsaved settings
+  and pending upload forms stay loaded to preserve drafts. Use **Quit** to exit.
+- **Returning from Flutter**. The desktop app reads newer Flutter settings and
+  credentials from the same config folder, including Windows DPAPI credentials.
+  Saving changes writes Kotlin properties files. The Flutter files stay intact.
+  On Windows, quit Flutter from the tray and uninstall the 0.3 release in
+  Settings > Apps > Installed apps before running the new installer. The two
+  installers use different identities and can leave both clients running.
 - **Single instance**: Launching a second copy brings up the running window
   instead of starting another instance.
 - **Upload from Explorer (Windows)**: The installed app adds **Upload to

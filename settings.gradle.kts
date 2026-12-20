@@ -26,4 +26,7 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "gokapi-android"
-include(":app")
+// The desktop recipes pass -PdesktopOnly=true so a Windows machine without the Android SDK can
+// build the desktop app; the desktop module reads the app's shared sources by path, not through :app.
+if (providers.gradleProperty("desktopOnly").orNull != "true") include(":app")
+include(":desktop")

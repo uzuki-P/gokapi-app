@@ -67,6 +67,9 @@ class PreviewSource(
         },
     )
 
+    /** Release decoded images while keeping the disk cache available for restore. */
+    fun clearMemory() = memory.clear()
+
     /** The file's preview, or null while it loads, when it has none, or off the tailnet. */
     @Composable
     fun preview(file: GokapiFile, size: PreviewSize): ShownPreview? {

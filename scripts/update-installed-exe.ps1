@@ -32,12 +32,15 @@ function Test-AppLayout([string]$dir) {
     (Test-Path -LiteralPath (Join-Path $dir 'runtime') -PathType Container)
 }
 
-# The MSI registers itself under the per-user (or machine) Uninstall key.
-$entries = @(
+# Inno Setup uses a different installer identity. Never swap a JVM image into its folder.
+$installed = @(
     Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
-                     'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
-        Where-Object { $_.DisplayName -in @($name, $legacyName) -and $_.InstallLocation }
+                     'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue
 )
+if ($installed.PSChildName -contains '{8E2D73F5-9B44-4A6D-9D39-01C78F4F5C11}_is1') {
+    throw 'The Flutter version is installed. Quit it from the tray, uninstall it in Settings > Apps > Installed apps, then run just update-exe again. Your configuration is kept.'
+}
+$entries = @($installed | Where-Object { $_.DisplayName -in @($name, $legacyName) -and $_.InstallLocation })
 $legacy = @($entries | Where-Object { $_.DisplayName -eq $legacyName }).Count -gt 0
 if ($entries.Count -eq 0 -or $legacy) {
     if (-not $Installer) { throw 'Gokapi Desktop is not installed under its current name. Run the installer from `just build-exe` once first.' }

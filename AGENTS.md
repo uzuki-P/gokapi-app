@@ -13,25 +13,28 @@ The project shell, theme, components, and settings screen are copied from
 `~/projects/_sandbox/spendr-kt`. When a shared piece needs a fix, check
 whether spendr-kt has the same bug.
 
-`desktop/` is a **Flutter** desktop app (`gokapi_desktop`, Material 3) for Linux
-and Windows (no JVM required). Its Gokapi API client, pairing/relay logic,
-preview cache, settings/credentials persistence, and background new-file
-notifier live under `desktop/lib/data/`, with UI under `desktop/lib/ui/` and
-state under `desktop/lib/state/`.
+`desktop/` is a Compose Multiplatform desktop app for Linux and Windows. It
+compiles the Gokapi client and most Compose components straight from
+`app/src/main/java` (the `sharedSources` list in `desktop/build.gradle.kts`),
+so keep those files free of Android APIs. When a shared file stops compiling
+on desktop, drop it from the list and keep a desktop copy, as `Choices.kt`
+does for a material3 API rename. Desktop-only code lives under
+`desktop/src/main/kotlin/com/uzukip/gokapi/desktop/`.
 
-On Windows (`desktop/windows/runner/flutter_window.cpp` and `main.cpp`), closing
-the window defaults to `hide-trim`: it hides to the native Win32 system tray
-(`Shell_NotifyIconW`) and calls `SetProcessWorkingSetSize(-1, -1)` so the app
-stays at ~0.2 MB Private Working Set in Task Manager while keeping the Dart
-5-min/ntfy background notifier running and restoring the window instantly.
-(`--tray-mode=hide` and `--tray-mode=child` are also supported.) On Linux
-(`desktop/linux/runner/my_application.cc`), `libayatana-appindicator3` provides
-the StatusNotifierItem tray (`--tray-mode=hide` default; `destroy` and `child`
-optional).
+The desktop app can keep running in the system tray: closing the window hides it
+when a tray icon is showing and the close-to-tray setting is enabled, and Quit
+in the tray menu exits. The tray is a StatusNotifierItem over D-Bus on Linux
+(`platform/LinuxSniTray.kt`) and AWT `SystemTray` on Windows. A second launch
+shows the running app's window instead of starting another
+(`platform/SingleInstance.kt`).
 
-Windows EXE installers are built on GitHub Actions (`.github/workflows/windows-exe.yml`)
-using Flutter + Inno Setup (`desktop/windows/installer.iss`) and fetched locally
-by `ci-fetch` / `just ci-exe`.
+On Windows, the installed app adds Upload to Gokapi to Explorer's classic
+right-click menu for files (`platform/ExplorerMenu.kt`): a static verb under
+`HKCU\Software\Classes\*\shell\GokapiUpload` that runs the jpackage
+launcher (`jpackage.app-path`) with the file. Explorer starts one launch per
+selected file (15 at most); each hands its path to the running app over the
+single-instance socket, and the paths join one upload dialog. The Settings
+toggle removes the key; the installer can't, so turn it off before uninstalling.
 
 New-file notifications (`notify/`) run while the desktop app runs, tray
 included. Every 5 min polls the file list. Instant also subscribes to an ntfy
@@ -110,17 +113,21 @@ The main app uses `com.uzukip.gokapi`. The dev flavor uses
 Use the justfile recipes:
 
 - `just dev`: install and launch the mainApp debug build
-- `just check`: assemble, lint, and unit-test both Android flavors, plus
-  Flutter desktop `analyze` and `test`; must pass before finishing a change
+- `just check`: assemble, lint, and unit-test both flavors, plus the desktop
+  tests; must pass before finishing a change
 - `just build-apk` / `just build-apk-dev`: release APK into `_apk/`, uploaded
   through `~/docker/files/bin/share`
 - `just ci-apk` / `just ci-exe`: fetch the GitHub Actions release APK or Windows
   EXE artifact for the pushed `HEAD`, save it in `_apk/`, and share it via Gokapi
-- `just dev-desktop`: run the Flutter desktop app from source (Linux or Windows)
-- `just build-linux`: build the Linux Flutter release bundle and stage a tarball
-  in `_apk/`
-- `just update`: build, stage, and install the Linux Flutter desktop app into
-  `~/.local/lib/gokapi-desktop` with a launcher entry (`just uninstall` removes it)
+- `just dev-desktop`: run the desktop app from source
+- `just desktop-mock`: run the desktop app against a fake server with sample
+  files and throwaway settings, for checking layouts
+- `just update`: build the AppImage, stage it in `_apk/`, and install it to
+  `~/apps/gokapi-desktop.AppImage` with a launcher entry (`just uninstall`
+  removes it)
+- `just update-exe` (Windows): build the EXE installer, stage it, and swap the
+  installed app's files in place, or run the installer on first install.
+  Desktop recipes pass `-PdesktopOnly=true`, so Windows needs no Android SDK
 
 ## Emulator
 
@@ -133,7 +140,7 @@ are 788x2000; scale tap coordinates by about 1.2 for the 945x2400 display.
 - Do not commit the real tailnet domain. It belongs in `local.properties`
   (git-ignored) or in the app's runtime settings.
 - Versioning: both apps are `<versionBase>.<commit count>` (`versionBase` in
-  `app/build.gradle.kts` and `<major.minor>` in `desktop/pubspec.yaml`), so
-  every commit raises the version; the APK's `versionCode` is the commit count.
-  Commit before building a release, or the build reuses the last commit's
-  version. Bump the base version by hand for a minor or major release.
+  `app/build.gradle.kts` and `desktop/build.gradle.kts`), so every commit raises
+  the version; the APK's `versionCode` is the commit count. Commit before
+  building a release, or the build reuses the last commit's version. Bump
+  `versionBase` by hand for a minor or major release.
